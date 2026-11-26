@@ -1,0 +1,33 @@
+using System.Text.Json;
+
+namespace PitchWise.Foosball;
+
+/// <summary>
+/// The folder <c>foosball analyze</c> writes. It carries copies of every config it was made with, so it
+/// can be opened later without the repo and still describes exactly that run; only the recording,
+/// too large to copy, is referenced by path.
+/// </summary>
+public sealed record AnalysisFolder(string Video)
+{
+    public const string SessionFile = "session.json";
+    public const string WorldStateFile = "world_state.jsonl";
+    public const string RenderFile = "render.mp4";
+    public const string CalibrationFile = "calibration.json";
+    public const string TableFile = "table.json";
+    public const string EngineFile = "engine.json";
+    public const string TrackerFile = "tracker.json";
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    public void Save(string folder) =>
+        File.WriteAllText(Path.Combine(folder, SessionFile), JsonSerializer.Serialize(this, JsonOptions));
+
+    public static AnalysisFolder Load(string folder)
+    {
+        var path = Path.Combine(folder, SessionFile);
+        if (!File.Exists(path))
+            throw new FileNotFoundException($"{folder} is not a foosball analysis: no {SessionFile}", path);
+        return JsonSerializer.Deserialize<AnalysisFolder>(File.ReadAllText(path), JsonOptions)
+            ?? throw new InvalidDataException($"Empty {path}");
+    }
+}

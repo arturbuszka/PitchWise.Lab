@@ -1,0 +1,72 @@
+using OpenCvSharp;
+using PitchWise.Engine;
+using PitchWise.Foosball;
+using PitchWise.Foosball.Vision.Calibration;
+using PitchWise.Foosball.Vision.Tracking;
+
+namespace PitchWise.App.Core.Foosball;
+
+/// <summary>
+/// One opened foosball analysis: what the engine was fed per frame and what it made of it, in time order.
+/// </summary>
+/// <remarks>
+/// The ball shown is the engine's, replayed from <c>world_state.jsonl</c> with the folder's own engine
+/// config, so the picture matches what statistics will see rather than what the tracker drew.
+/// </remarks>
+public sealed class FoosballSession
+{
+    private readonly double[] _times;
+
+    private FoosballSession(string videoPath, HeightProjection projection, TrackerOptions tracker,
+        IReadOnlyList<FrameObservation> observations, IReadOnlyList<BallState> balls)
+    {
+        VideoPath = videoPath;
+        Projection = projection;
+        Tracker = tracker;
+        Observations = observations;
+        Balls = balls;
+        _times = observations.Select(o => o.TimestampSeconds).ToArray();
+    }
+
+    public string VideoPath { get; }
+    public HeightProjection Projection { get; }
+    public TrackerOptions Tracker { get; }
+    public IReadOnlyList<FrameObservation> Observations { get; }
+
+    /// <summary>The engine's ball, one per observation.</summary>
+    public IReadOnlyList<BallState> Balls { get; }
+
+    public TableModel Table => Projection.Table;
+
+    /// <param name="imageSize">Size of the recording's frames, which the calibration must have been made for.</param>
+    public static FoosballSession Open(string folder, Size imageSize)
+    {
+        var info = AnalysisFolder.Load(folder);
+        string In(string name) => Path.Combine(folder, name);
+
+        var table = TableModel.Load(In(AnalysisFolder.TableFile));
+        var tracker = TrackerOptions.Load(In(AnalysisFolder.TrackerFile));
+        var calibration = TableCalibration.Load(In(AnalysisFolder.CalibrationFile), imageSize, table);
+        var engine = FoosballEngineConfig.Load(In(AnalysisFolder.EngineFile), table);
+
+        var observations = WorldStateReplay.ReadObservations(In(AnalysisFolder.WorldStateFile)).ToList();
+        var builder = new WorldStateBuilder(engine);
+        var balls = observations.Select(o => builder.Add(o).Ball).ToList();
+        return new FoosballSession(info.Video, new HeightProjection(calibration, tracker), tracker, observations, balls);
+    }
+
+    /// <summary>
+    /// The observation closest in time, or -1 when there are none. By time, not frame number, because
+    /// seeking in a video lands near the requested frame and only its timestamp says which one it is.
+    /// </summary>
+    public int IndexAt(TimeSpan time)
+    {
+        if (_times.Length == 0) return -1;
+        var i = Array.BinarySearch(_times, time.TotalSeconds);
+        if (i >= 0) return i;
+        i = ~i;
+        if (i == 0) return 0;
+        if (i == _times.Length) return _times.Length - 1;
+        return time.TotalSeconds - _times[i - 1] <= _times[i] - time.TotalSeconds ? i - 1 : i;
+    }
+}

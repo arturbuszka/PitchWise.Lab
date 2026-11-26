@@ -52,14 +52,30 @@ static class FoosballCommands
 
     /// <summary>
     /// Like <c>analyze</c> for football: one folder with <c>world_state.jsonl</c>, the observations the
-    /// engine replays, and <c>render.mp4</c>. <c>result.json</c> comes with the foosball statistics (stage 4).
+    /// engine replays, <c>render.mp4</c>, and what PitchWise.App needs to open it (see <see cref="AnalysisFolder"/>).
+    /// <c>result.json</c> comes with the foosball statistics (stage 4).
     /// </summary>
     public static int Analyze(string input, string outDir, string? calibration, string tableConfig, string engineConfig,
         string trackerConfig, string detectorConfig, int stride, int maxFrames)
     {
+        if (calibration is null)
+        {
+            Console.Error.WriteLine("--calib <calib.json> is required, see foosball calibrate");
+            return 1;
+        }
         Directory.CreateDirectory(outDir);
-        return RunTracking(input, Path.Combine(outDir, "render.mp4"), Path.Combine(outDir, "world_state.jsonl"),
+        var result = RunTracking(input, Path.Combine(outDir, AnalysisFolder.RenderFile),
+            Path.Combine(outDir, AnalysisFolder.WorldStateFile),
             calibration, tableConfig, engineConfig, trackerConfig, detectorConfig, stride, maxFrames);
+        if (result != 0) return result;
+
+        // Snapshots, so the folder still describes this run after the configs in the repo change.
+        File.Copy(calibration, Path.Combine(outDir, AnalysisFolder.CalibrationFile), overwrite: true);
+        File.Copy(tableConfig, Path.Combine(outDir, AnalysisFolder.TableFile), overwrite: true);
+        File.Copy(engineConfig, Path.Combine(outDir, AnalysisFolder.EngineFile), overwrite: true);
+        File.Copy(trackerConfig, Path.Combine(outDir, AnalysisFolder.TrackerFile), overwrite: true);
+        new AnalysisFolder(Path.GetFullPath(input)).Save(outDir);
+        return 0;
     }
 
     private static int RunTracking(string input, string output, string? worldStatePath, string? calibration,
