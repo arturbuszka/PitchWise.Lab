@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using OpenCvSharp;
+using PitchWise.Engine;
 using PitchWise.Foosball;
 using PitchWise.Foosball.Vision.Calibration;
 using PitchWise.Foosball.Vision.Detection;
@@ -46,7 +47,23 @@ static class FoosballCommands
     /// frames were measured, predicted and lost, which is what tracker tuning is judged by.
     /// </summary>
     public static int Track(string input, string output, string? calibration, string tableConfig, string engineConfig,
+        string trackerConfig, string detectorConfig, int stride, int maxFrames) =>
+        RunTracking(input, output, null, calibration, tableConfig, engineConfig, trackerConfig, detectorConfig, stride, maxFrames);
+
+    /// <summary>
+    /// Like <c>analyze</c> for football: one folder with <c>world_state.jsonl</c>, the observations the
+    /// engine replays, and <c>render.mp4</c>. <c>result.json</c> comes with the foosball statistics (stage 4).
+    /// </summary>
+    public static int Analyze(string input, string outDir, string? calibration, string tableConfig, string engineConfig,
         string trackerConfig, string detectorConfig, int stride, int maxFrames)
+    {
+        Directory.CreateDirectory(outDir);
+        return RunTracking(input, Path.Combine(outDir, "render.mp4"), Path.Combine(outDir, "world_state.jsonl"),
+            calibration, tableConfig, engineConfig, trackerConfig, detectorConfig, stride, maxFrames);
+    }
+
+    private static int RunTracking(string input, string output, string? worldStatePath, string? calibration,
+        string tableConfig, string engineConfig, string trackerConfig, string detectorConfig, int stride, int maxFrames)
     {
         if (calibration is null)
         {
@@ -67,6 +84,8 @@ static class FoosballCommands
         var rodTracker = new RodTracker(tableCalibration, options);
         var rodOverlay = new RodOverlay(new HeightProjection(tableCalibration, options), options.RodHeight);
         using var detector = new YoloOnnxDetector(DetectorOptions.Load(detectorConfig));
+        using var dump = worldStatePath is null ? null : new WorldStateJsonl(new StreamWriter(worldStatePath),
+            new WorldStateJsonl.Header(source.Fps, stride, table.Length, table.Width, NormalizedCoords: false), ownsWriter: true);
 
         int measured = 0, predicted = 0, lost = 0;
         var rodMeasured = new int[table.Rods.Count];
@@ -79,6 +98,7 @@ static class FoosballCommands
             var rods = rodTracker.Step(detections, frame.Timestamp);
             for (var i = 0; i < rods.Count; i++)
                 if (rods[i].Measured) rodMeasured[i]++;
+            dump?.Append(ObservationBuilder.Build(frame.Index, frame.Timestamp, track, rods));
             rodOverlay.Draw(frame.Image, rods);
             overlay.Draw(frame.Image, track, frame.Timestamp);
         });
@@ -87,6 +107,7 @@ static class FoosballCommands
             Console.WriteLine($"rod {table.Rods[i].Owner} {table.Rods[i].Role}: measured {Percent(rodMeasured[i], processed)}");
         Console.WriteLine($"ball measured: {Percent(measured, processed)}, predicted: {Percent(predicted, processed)}, " +
                           $"lost: {Percent(lost, processed)}");
+        if (worldStatePath is not null) Console.WriteLine($"written: {worldStatePath}");
         return 0;
     }
 

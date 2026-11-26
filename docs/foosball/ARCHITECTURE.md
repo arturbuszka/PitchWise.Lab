@@ -181,7 +181,7 @@ Do tego czasu dane zbieramy na stole testowym.
   - Cel: wiedzieć, gdzie są figurki każdego drążka.
   - Zakres: figurki z detektora przypisane do drążków po współrzędnej wzdłuż stołu, przesunięcie drążka z ich położenia.
   - Gotowe, gdy: na nakładce każdy drążek ma swoją pozycję i nie skacze między klatkami.
-- [ ] **3.8 Budowa `FrameObservation`**
+- [x] **3.8 Budowa `FrameObservation`**
   - Cel: zamknąć kontrakt wizja → Engine.
   - Zakres: piłka + drążki jako wirtualni zawodnicy. Zapis `world_state.jsonl` jak w `analyze`.
   - Gotowe, gdy: plik odtwarza się przez `WorldStateReplay`.
