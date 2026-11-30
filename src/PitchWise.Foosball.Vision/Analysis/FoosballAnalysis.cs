@@ -30,7 +30,22 @@ public sealed record AnalysisProgress(int Processed, int Planned, double FramesP
 /// <summary>What a finished run counted, for the CLI's report and tuning.</summary>
 public sealed record AnalysisSummary(
     int Processed, int BallMeasured, int BallPredicted, int BallLost, IReadOnlyList<int> RodMeasured,
-    double DetectorMsPerFrame, double TotalMsPerFrame);
+    FrameTimings Timings);
+
+/// <summary>Milliseconds per analysed frame, by stage, to find what limits the speed.</summary>
+/// <param name="Decode">Reading frames from the video, including those skipped by the stride.</param>
+/// <param name="Detect">The whole detector call; <paramref name="Detector"/> splits it when the detector measures itself.</param>
+/// <param name="Tracking">Ball and rod tracking and the <c>world_state.jsonl</c> line.</param>
+/// <param name="Overlay">Drawing the overlay, only on frames that are shown or rendered.</param>
+/// <param name="Render">Encoding <c>render.mp4</c>.</param>
+/// <param name="LiveView">The caller's <c>onFrame</c>, e.g. the App copying the frame for display.</param>
+/// <param name="Total">Wall clock; the stages leave out only the loop's own bookkeeping.</param>
+public sealed record FrameTimings(
+    double Decode, double Detect, DetectorFrameTimings? Detector, double Tracking, double Overlay, double Render,
+    double LiveView, double Total);
+
+/// <summary>The detector's own phases, in milliseconds per analysed frame.</summary>
+public sealed record DetectorFrameTimings(double Letterbox, double Inference, double Decode);
 
 /// <summary>
 /// The whole offline pass over one recording: detection, ball and rod tracking, the engine's input
@@ -100,12 +115,21 @@ public static class FoosballAnalysis
 
         int processed = 0, measured = 0, predicted = 0, lost = 0;
         var rodMeasured = new int[table.Rods.Count];
-        var detectTime = new Stopwatch();
+        Stopwatch decodeTime = new(), detectTime = new(), trackTime = new(), overlayTime = new(), renderTime = new(),
+            liveTime = new();
+        // The detector may have run before (a reused instance), so only this run's share counts.
+        var detectorStart = Snapshot(detector.Timings);
         var clock = Stopwatch.StartNew();
         TimeSpan? lastShown = null;
-        foreach (var frame in source.ReadFrames())
+        using var frames = source.ReadFrames().GetEnumerator();
+        while (true)
         {
-            using (frame)
+            decodeTime.Start();
+            var more = frames.MoveNext();
+            decodeTime.Stop();
+            if (!more) break;
+
+            using (var frame = frames.Current)
             {
                 cancellation.ThrowIfCancellationRequested();
                 if (frame.Index % stride != 0) continue;
@@ -114,6 +138,7 @@ public static class FoosballAnalysis
                 var detections = detector.Detect(frame.Image);
                 detectTime.Stop();
 
+                trackTime.Start();
                 var ball = ballTracker.Step(detections, frame.Timestamp);
                 if (ball.State.Confidence <= 0) lost++;
                 else if (ball.State.Interpolated) predicted++;
@@ -122,30 +147,46 @@ public static class FoosballAnalysis
                 for (var i = 0; i < rods.Count; i++)
                     if (rods[i].Measured) rodMeasured[i]++;
                 dump?.Append(ObservationBuilder.Build(frame.Index, frame.Timestamp, ball, rods));
-
                 ballOverlay.Record(ball, frame.Timestamp);
+                trackTime.Stop();
+
                 processed++;
                 var show = onFrame is not null && (lastShown is null || clock.Elapsed - lastShown >= frameInterval);
                 if (show || writer is not null)
                 {
+                    overlayTime.Start();
                     rodOverlay.Draw(frame.Image, rods);
                     ballOverlay.DrawRecorded(frame.Image, ball);
+                    overlayTime.Stop();
+                    renderTime.Start();
                     writer?.Write(frame.Image);
+                    renderTime.Stop();
                 }
                 if (show)
                 {
                     lastShown = clock.Elapsed;
+                    liveTime.Start();
                     onFrame!(frame.Image, new AnalysisProgress(processed, Math.Max(planned, processed),
                         processed / Math.Max(clock.Elapsed.TotalSeconds, 1e-6)));
+                    liveTime.Stop();
                 }
                 if (maxFrames > 0 && processed >= maxFrames) break;
             }
         }
 
         var per = (double)Math.Max(1, processed);
-        return new AnalysisSummary(processed, measured, predicted, lost, rodMeasured,
-            detectTime.Elapsed.TotalMilliseconds / per, clock.Elapsed.TotalMilliseconds / per);
+        double Ms(TimeSpan time) => time.TotalMilliseconds / per;
+        var detectorEnd = Snapshot(detector.Timings);
+        var detectorTimings = detectorStart is { } a && detectorEnd is { } b
+            ? new DetectorFrameTimings(Ms(b.Letterbox - a.Letterbox), Ms(b.Inference - a.Inference), Ms(b.Decode - a.Decode))
+            : null;
+        var timings = new FrameTimings(Ms(decodeTime.Elapsed), Ms(detectTime.Elapsed), detectorTimings, Ms(trackTime.Elapsed),
+            Ms(overlayTime.Elapsed), Ms(renderTime.Elapsed), Ms(liveTime.Elapsed), Ms(clock.Elapsed));
+        return new AnalysisSummary(processed, measured, predicted, lost, rodMeasured, timings);
     }
+
+    private static (TimeSpan Letterbox, TimeSpan Inference, TimeSpan Decode)? Snapshot(DetectorTimings? timings) =>
+        timings is null ? null : (timings.Letterbox, timings.Inference, timings.Decode);
 
     private static VideoWriter OpenWriter(string path, double fps, Size size)
     {

@@ -70,6 +70,20 @@ public sealed class FoosballAnalysisTests : IDisposable
     }
 
     [Fact]
+    public void ReportsTimePerStageWithinTheTotal()
+    {
+        var summary = FoosballAnalysis.RunToFolder(_video, AnalysisFolder.ForVideo(_video), _configs, new MovingBall(),
+            onFrame: (_, _) => { });
+
+        var t = summary.Timings;
+        Assert.Null(t.Detector); // the stand-in does not measure itself
+        foreach (var stage in new[] { t.Decode, t.Detect, t.Tracking, t.Overlay, t.Render, t.LiveView })
+            Assert.True(stage >= 0);
+        Assert.True(t.Decode > 0 && t.Tracking > 0 && t.Render > 0);
+        Assert.True(t.Decode + t.Detect + t.Tracking + t.Overlay + t.Render + t.LiveView <= t.Total);
+    }
+
+    [Fact]
     public void StopsAfterMaxFrames()
     {
         var summary = FoosballAnalysis.RunToFolder(_video, AnalysisFolder.ForVideo(_video), _configs, new MovingBall(), maxFrames: 7);

@@ -99,7 +99,12 @@ static class FoosballCommands
         });
 
         var n = summary.Processed;
-        Console.WriteLine($"frames: {n}, detector {summary.DetectorMsPerFrame:F1} ms/frame, all {summary.TotalMsPerFrame:F1} ms/frame");
+        var t = summary.Timings;
+        Console.WriteLine($"frames: {n}, all {t.Total:F1} ms/frame ({1000 / Math.Max(t.Total, 1e-6):F1} fps)");
+        Console.WriteLine($"  decode {t.Decode:F1}, detect {t.Detect:F1}, tracking {t.Tracking:F1}, overlay {t.Overlay:F1}, " +
+                          $"render {t.Render:F1}, live view {t.LiveView:F1} ms/frame");
+        if (t.Detector is { } d)
+            Console.WriteLine($"  detect = letterbox {d.Letterbox:F1} + network {d.Inference:F1} + output {d.Decode:F1} ms/frame");
         for (var i = 0; i < table.Rods.Count; i++)
             Console.WriteLine($"rod {table.Rods[i].Owner} {table.Rods[i].Role}: measured {Percent(summary.RodMeasured[i], n)}");
         Console.WriteLine($"ball measured: {Percent(summary.BallMeasured, n)}, predicted: {Percent(summary.BallPredicted, n)}, " +

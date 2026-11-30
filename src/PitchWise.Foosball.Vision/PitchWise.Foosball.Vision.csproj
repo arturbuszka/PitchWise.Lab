@@ -16,6 +16,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="PitchWise.Foosball.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\PitchWise.Foosball\PitchWise.Foosball.csproj" />
   </ItemGroup>
 

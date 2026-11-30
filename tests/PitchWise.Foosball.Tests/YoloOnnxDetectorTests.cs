@@ -38,6 +38,18 @@ public sealed class YoloOnnxDetectorTests : IDisposable
     }
 
     [RequiresModelFact]
+    public void MeasuresEachPhase()
+    {
+        Run("free-0003");
+
+        var timings = _detector!.Timings;
+        Assert.True(timings.Letterbox > TimeSpan.Zero);
+        Assert.True(timings.Inference > TimeSpan.Zero);
+        Assert.True(timings.Decode > TimeSpan.Zero);
+        Assert.Same(timings, ((IFoosballDetector)_detector).Timings);
+    }
+
+    [RequiresModelFact]
     public void ReportsNoBallWhenThereIsNone()
     {
         var (detections, _, _) = Run("noball-0089");
@@ -54,6 +66,48 @@ public sealed class YoloOnnxDetectorTests : IDisposable
             Assert.True(Math.Abs(detections.Figures.Count - expected) <= FigureTolerance,
                 $"{name}: {detections.Figures.Count} figures, labelled {expected}");
         }
+    }
+
+    /// <summary>
+    /// The reused buffers must give the same input as a fresh letterbox, also when the frame size
+    /// changes between calls (the padding is painted per size).
+    /// </summary>
+    [RequiresModelFact]
+    public void LetterboxMatchesTheBlobReference()
+    {
+        using var frame = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "Data", "frames", "free-0003.jpg"));
+        using var portrait = frame.Resize(new Size(600, 900));
+        foreach (var image in new[] { frame, portrait, frame })
+        {
+            var (input, scale, padX, padY) = _detector!.Letterbox(image);
+            var (expected, expectedScale, expectedPadX, expectedPadY) = ReferenceLetterbox(image, input.Dimensions[2]);
+
+            Assert.Equal((expectedScale, expectedPadX, expectedPadY), (scale, padX, padY));
+            var actual = input.Buffer.Span;
+            var worst = 0f;
+            for (var i = 0; i < expected.Length; i++)
+                worst = Math.Max(worst, Math.Abs(actual[i] - expected[i]));
+            Assert.True(worst < 1e-6f, $"{image.Size()}: differs by {worst}");
+        }
+    }
+
+    /// <summary>The detector's letterbox before 3.11b1: new images and a blob per frame.</summary>
+    private static (float[] Input, float Scale, float PadX, float PadY) ReferenceLetterbox(Mat image, int size)
+    {
+        var scale = Math.Min((float)size / image.Width, (float)size / image.Height);
+        var newW = (int)Math.Round(image.Width * scale);
+        var newH = (int)Math.Round(image.Height * scale);
+        var padX = (size - newW) / 2f;
+        var padY = (size - newH) / 2f;
+        using var resized = image.Resize(new Size(newW, newH));
+        using var padded = new Mat();
+        Cv2.CopyMakeBorder(resized, padded,
+            (int)Math.Floor(padY), (int)Math.Ceiling(padY), (int)Math.Floor(padX), (int)Math.Ceiling(padX),
+            BorderTypes.Constant, new Scalar(114, 114, 114));
+        using var blob = OpenCvSharp.Dnn.CvDnn.BlobFromImage(padded, 1.0 / 255, swapRB: true, crop: false);
+        var values = new float[3 * size * size];
+        System.Runtime.InteropServices.Marshal.Copy(blob.Data, values, 0, values.Length);
+        return (values, scale, padX, padY);
     }
 
     private (FrameDetections Detections, List<Label> Labels, Size Size) Run(string name)
