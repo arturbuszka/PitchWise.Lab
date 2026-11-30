@@ -185,19 +185,28 @@ Do tego czasu dane zbieramy na stole testowym.
   - Cel: zamknąć kontrakt wizja → Engine.
   - Zakres: piłka + drążki jako wirtualni zawodnicy. Zapis `world_state.jsonl` jak w `analyze`.
   - Gotowe, gdy: plik odtwarza się przez `WorldStateReplay`.
-- [ ] **3.9 Podgląd w PitchWise.App**
+- [x] **3.9 Podgląd w PitchWise.App**
   - Cel: oglądać wynik śledzenia w aplikacji, a nie tylko w pliku wideo.
   - Zakres: wybór nagrania piłkarzyków; brak kalibracji → klikanie 4 rogów na klatce (2 przy żółtej bramce,
     2 przy czerwonej, lupa, strzałki, podgląd obrysu i drążków), brak analizy → liczenie z podglądem na żywo. Obraz z piłką, śladem, drążkami i figurkami, obok stół
     z góry w metrach. Pauza, przewijanie, włączanie warstw. App korzysta z `Foosball.Vision`, nie odwrotnie.
   - Gotowe, gdy: film 5 odtwarza się w App z nakładką.
 
-- [ ] **3.10 Poprawka domyślnych przełączników w App (piłka nożna)**
+- [x] **3.10 Poprawka domyślnych przełączników w App (piłka nożna)**
   - Cel: pierwsza klatka analizy piłkarskiej z nakładką.
   - Zakres: `OverlayOptions.Default => new()` na `record struct` daje same `false` (struktura pomija
     wartości domyślne), więc do pierwszego kliknięcia przełącznika nakładka jest wyłączona. Ten sam błąd
     złapał test w 3.9a dla `FoosballOverlayOptions`.
   - Gotowe, gdy: test, że `OverlayOptions.Default` ma włączone warstwy, i pierwsza klatka z nakładką.
+
+- [ ] **3.11 Wydajność analizy**
+  - Cel: ~25–30 klatek/s analizy na GTX 1660 Ti, bez TensorRT.
+  - Zakres, po kolei, bo pomiar decyduje o reszcie:
+    - 3.11a pomiar czasu na klatkę: dekodowanie, letterbox, sieć, dekodowanie wyników, śledzenie, nakładka;
+    - 3.11b dekodowanie i letterbox w osobnym wątku niż sieć;
+    - 3.11c wejście ONNX 1280×736 zamiast 1280×1280 (ponowny eksport z `best-v4.pt`);
+    - 3.11d FP16 na CUDA EP.
+  - Gotowe, gdy: cel osiągnięty albo zmierzone, co go blokuje; detekcje po 3.11c i 3.11d porównane z obecnymi.
 
 ### Etap 4 — Reguły i statystyki
 

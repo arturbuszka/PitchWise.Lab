@@ -17,6 +17,19 @@ public class PlaybackTests : IDisposable
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
     }
 
+    /// <summary>The player draws with Default until the first toggle, so it must show the overlay.</summary>
+    [Fact]
+    public void OverlayOptions_DefaultHasLayersOn()
+    {
+        var options = OverlayOptions.Default;
+
+        Assert.Equal(new OverlayOptions(Pitch: true), options);
+        Assert.True(options.Pitch && options.Ellipses && options.Radar);
+        Assert.True(options.TrackIds && options.JerseyNumbers && options.Roles);
+        Assert.False(options.GroundTruthRadar);
+        Assert.Equal(options, new FootballFrameRenderer(null!, null!).Options);
+    }
+
     /// <summary>Frames on disk plus the image metadata an analysis would have recorded.</summary>
     /// <remarks>Written as png, not jpg: the tests identify frames by pixel value, and jpg is lossy.</remarks>
     private DataFrame CreateFrames(int count, int width = 64, int height = 36)

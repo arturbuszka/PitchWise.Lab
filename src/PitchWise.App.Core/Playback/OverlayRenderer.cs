@@ -22,7 +22,13 @@ public readonly record struct OverlayOptions(
     bool JerseyNumbers = true,
     bool Roles = true)
 {
-    public static OverlayOptions Default => new();
+    /// <summary>
+    /// Spelled out because <c>new()</c> on a record struct is the zeroed struct, not the primary
+    /// constructor, so the parameter defaults above would be skipped and every layer would be off.
+    /// </summary>
+    public static OverlayOptions Default { get; } = new(
+        Pitch: true, Ellipses: true, Radar: true, GroundTruthRadar: false,
+        TrackIds: true, JerseyNumbers: true, Roles: true);
 }
 
 /// <summary>
