@@ -8,7 +8,8 @@ namespace PitchWise.Foosball.Vision.Detection;
 /// </summary>
 /// <remarks>
 /// On CUDA, <see cref="Inference"/> includes copying the input to the GPU and the output back, since
-/// ONNX Runtime does both inside one Run call.
+/// ONNX Runtime does both inside one Run call. <see cref="Letterbox"/> may run on a decoding thread,
+/// alongside the other two, so the three need not add up to the time a frame took.
 /// </remarks>
 public sealed class DetectorTimings
 {

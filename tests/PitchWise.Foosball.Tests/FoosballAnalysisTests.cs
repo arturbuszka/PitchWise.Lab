@@ -1,3 +1,4 @@
+using Microsoft.ML.OnnxRuntime.Tensors;
 using OpenCvSharp;
 using PitchWise.Engine;
 using PitchWise.Foosball.Vision.Analysis;
@@ -20,7 +21,8 @@ public sealed class FoosballAnalysisTests : IDisposable
         using (var writer = new VideoWriter(_video, FourCC.MJPG, 30, new Size(800, 600)))
             for (var i = 0; i < Frames; i++)
             {
-                using var frame = new Mat(600, 800, MatType.CV_8UC3, Scalar.All(40));
+                // a shade per frame, so a test can tell which frame a prepared input came from
+                using var frame = new Mat(600, 800, MatType.CV_8UC3, Scalar.All(40 + 8 * i));
                 writer.Write(frame);
             }
 
@@ -77,10 +79,65 @@ public sealed class FoosballAnalysisTests : IDisposable
 
         var t = summary.Timings;
         Assert.Null(t.Detector); // the stand-in does not measure itself
-        foreach (var stage in new[] { t.Decode, t.Detect, t.Tracking, t.Overlay, t.Render, t.LiveView })
+        foreach (var stage in new[] { t.Decode, t.WaitForFrame, t.Detect, t.Tracking, t.Overlay, t.Render, t.LiveView })
             Assert.True(stage >= 0);
         Assert.True(t.Decode > 0 && t.Tracking > 0 && t.Render > 0);
-        Assert.True(t.Decode + t.Detect + t.Tracking + t.Overlay + t.Render + t.LiveView <= t.Total);
+        // decoding runs on the reading thread, alongside the main loop's stages
+        Assert.True(t.Decode <= t.Total);
+        Assert.True(t.WaitForFrame + t.Detect + t.Tracking + t.Overlay + t.Render + t.LiveView <= t.Total);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void PreparedInputsReachTheDetectorWithTheirOwnFrame(int stride)
+    {
+        var detector = new PreparingBall();
+
+        var summary = FoosballAnalysis.RunToFolder(_video, AnalysisFolder.ForVideo(_video), _configs, detector, stride);
+
+        Assert.Equal((Frames + stride - 1) / stride, summary.Processed);
+        Assert.Equal(summary.Processed, detector.Detected);
+        Assert.Equal(0, detector.Mismatched);
+        Assert.Equal(detector.Prepared, detector.Released);
+    }
+
+    [Fact]
+    public void PreparedObservationsMatchUnprepared()
+    {
+        var folder = AnalysisFolder.ForVideo(_video);
+        FoosballAnalysis.RunToFolder(_video, folder, _configs, new MovingBall(), writeRender: false);
+        var unprepared = File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile));
+
+        FoosballAnalysis.RunToFolder(_video, folder, _configs, new PreparingBall(), writeRender: false);
+
+        Assert.Equal(unprepared, File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile)));
+    }
+
+    [Fact]
+    public void ReadingErrorSurfacesAndReturnsEveryInput()
+    {
+        var folder = AnalysisFolder.ForVideo(_video);
+        var detector = new PreparingBall(failAt: 5);
+
+        Assert.Throws<InvalidDataException>(() => FoosballAnalysis.RunToFolder(_video, folder, _configs, detector));
+
+        Assert.False(File.Exists(Path.Combine(folder, AnalysisFolder.SessionFile)));
+        Assert.Equal(detector.Prepared, detector.Released);
+    }
+
+    [Fact]
+    public void StoppedRunReturnsEveryInput()
+    {
+        var detector = new PreparingBall();
+        using var stop = new CancellationTokenSource();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => FoosballAnalysis.RunToFolder(_video,
+            AnalysisFolder.ForVideo(_video), _configs, detector,
+            onFrame: (_, p) => { if (p.Processed == 5) stop.Cancel(); }, cancellation: stop.Token));
+
+        Assert.True(detector.Prepared >= 5);
+        Assert.Equal(detector.Prepared, detector.Released);
     }
 
     [Fact]
@@ -109,6 +166,40 @@ public sealed class FoosballAnalysisTests : IDisposable
     {
         Assert.Equal(Path.Combine(_dir, "clip.foosball"), AnalysisFolder.ForVideo(_video));
         Assert.Equal(Path.Combine(_dir, "clip.calib.json"), AnalysisFolder.CalibrationForVideo(_video));
+    }
+
+    /// <summary>
+    /// Like <see cref="MovingBall"/>, but prepares inputs on the reading thread. Each input carries its
+    /// frame's shade, so a frame paired with another frame's input shows up.
+    /// </summary>
+    private sealed class PreparingBall(int failAt = -1) : IFoosballDetector
+    {
+        private readonly MovingBall _ball = new();
+        private int _prepared, _released;
+
+        public int Prepared => Volatile.Read(ref _prepared);
+        public int Released => Volatile.Read(ref _released);
+        public int Detected { get; private set; }
+        public int Mismatched { get; private set; }
+
+        public FrameDetections Detect(Mat image) => throw new InvalidOperationException("expected a prepared input");
+
+        public DetectorInput? Prepare(Mat image)
+        {
+            if (Prepared == failAt) throw new InvalidDataException("broken frame");
+            Interlocked.Increment(ref _prepared);
+            return new DetectorInput(new DenseTensor<float>([1]), (float)image.Mean().Val0, 0, 0,
+                () => Interlocked.Increment(ref _released));
+        }
+
+        public FrameDetections Detect(Mat image, DetectorInput? input)
+        {
+            Detected++;
+            if (input is null || Math.Abs(image.Mean().Val0 - input.Scale) > 1e-3) Mismatched++;
+            return _ball.Detect(image);
+        }
+
+        public void Dispose() { }
     }
 
     private sealed class MovingBall : IFoosballDetector

@@ -79,16 +79,36 @@ public sealed class YoloOnnxDetectorTests : IDisposable
         using var portrait = frame.Resize(new Size(600, 900));
         foreach (var image in new[] { frame, portrait, frame })
         {
-            var (input, scale, padX, padY) = _detector!.Letterbox(image);
-            var (expected, expectedScale, expectedPadX, expectedPadY) = ReferenceLetterbox(image, input.Dimensions[2]);
-
-            Assert.Equal((expectedScale, expectedPadX, expectedPadY), (scale, padX, padY));
-            var actual = input.Buffer.Span;
-            var worst = 0f;
-            for (var i = 0; i < expected.Length; i++)
-                worst = Math.Max(worst, Math.Abs(actual[i] - expected[i]));
-            Assert.True(worst < 1e-6f, $"{image.Size()}: differs by {worst}");
+            using var input = _detector!.Prepare(image); // disposed each time, so the same buffer comes back
+            AssertMatchesReference(input, image);
         }
+    }
+
+    /// <summary>Inputs prepared ahead (the reading thread) must not share a buffer until disposed.</summary>
+    [RequiresModelFact]
+    public void InputsInFlightKeepTheirOwnBuffer()
+    {
+        using var frame = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "Data", "frames", "free-0003.jpg"));
+        using var other = Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "Data", "frames", "noball-0089.jpg"));
+
+        using var first = _detector!.Prepare(frame);
+        using var second = _detector.Prepare(other);
+
+        AssertMatchesReference(first, frame);
+        AssertMatchesReference(second, other);
+        Assert.Equal(Run("free-0003").Detections.Ball, _detector.Detect(frame, first).Ball);
+    }
+
+    private static void AssertMatchesReference(DetectorInput input, Mat image)
+    {
+        var (expected, expectedScale, expectedPadX, expectedPadY) = ReferenceLetterbox(image, input.Tensor.Dimensions[2]);
+
+        Assert.Equal((expectedScale, expectedPadX, expectedPadY), (input.Scale, input.PadX, input.PadY));
+        var actual = input.Tensor.Buffer.Span;
+        var worst = 0f;
+        for (var i = 0; i < expected.Length; i++)
+            worst = Math.Max(worst, Math.Abs(actual[i] - expected[i]));
+        Assert.True(worst < 1e-6f, $"{image.Size()}: differs by {worst}");
     }
 
     /// <summary>The detector's letterbox before 3.11b1: new images and a blob per frame.</summary>

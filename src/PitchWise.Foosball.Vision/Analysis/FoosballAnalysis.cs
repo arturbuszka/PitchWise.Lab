@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Threading.Channels;
 using OpenCvSharp;
 using PitchWise.Engine;
 using PitchWise.Foosball.Vision.Calibration;
@@ -33,15 +34,21 @@ public sealed record AnalysisSummary(
     FrameTimings Timings);
 
 /// <summary>Milliseconds per analysed frame, by stage, to find what limits the speed.</summary>
+/// <remarks>
+/// <paramref name="Decode"/> and the detector's letterbox run on a reading thread, alongside the rest, so
+/// they overlap the other stages. <paramref name="WaitForFrame"/> is how long the main loop stood idle
+/// because that thread had no frame ready: near zero means the network, not the reading, sets the pace.
+/// </remarks>
 /// <param name="Decode">Reading frames from the video, including those skipped by the stride.</param>
+/// <param name="WaitForFrame">Main loop waiting for the reading thread.</param>
 /// <param name="Detect">The whole detector call; <paramref name="Detector"/> splits it when the detector measures itself.</param>
 /// <param name="Tracking">Ball and rod tracking and the <c>world_state.jsonl</c> line.</param>
 /// <param name="Overlay">Drawing the overlay, only on frames that are shown or rendered.</param>
 /// <param name="Render">Encoding <c>render.mp4</c>.</param>
 /// <param name="LiveView">The caller's <c>onFrame</c>, e.g. the App copying the frame for display.</param>
-/// <param name="Total">Wall clock; the stages leave out only the loop's own bookkeeping.</param>
+/// <param name="Total">Wall clock; the main loop's stages leave out only its own bookkeeping.</param>
 public sealed record FrameTimings(
-    double Decode, double Detect, DetectorFrameTimings? Detector, double Tracking, double Overlay, double Render,
+    double Decode, double WaitForFrame, double Detect, DetectorFrameTimings? Detector, double Tracking, double Overlay, double Render,
     double LiveView, double Total);
 
 /// <summary>The detector's own phases, in milliseconds per analysed frame.</summary>
@@ -115,62 +122,89 @@ public static class FoosballAnalysis
 
         int processed = 0, measured = 0, predicted = 0, lost = 0;
         var rodMeasured = new int[table.Rods.Count];
-        Stopwatch decodeTime = new(), detectTime = new(), trackTime = new(), overlayTime = new(), renderTime = new(),
-            liveTime = new();
+        Stopwatch decodeTime = new(), waitTime = new(), detectTime = new(), trackTime = new(), overlayTime = new(),
+            renderTime = new(), liveTime = new();
         // The detector may have run before (a reused instance), so only this run's share counts.
         var detectorStart = Snapshot(detector.Timings);
         var clock = Stopwatch.StartNew();
         TimeSpan? lastShown = null;
-        using var frames = source.ReadFrames().GetEnumerator();
-        while (true)
+
+        // Decoding and letterboxing on their own thread, a few frames ahead, so the GPU is not left
+        // waiting for the CPU. The small bound keeps memory flat; the reader also stops on its own after
+        // maxFrames, since nothing would take more.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        var queue = Channel.CreateBounded<(VideoFrame Frame, DetectorInput? Input)>(
+            new BoundedChannelOptions(2) { SingleReader = true, SingleWriter = true });
+        var reader = Task.Factory.StartNew(
+            () => ReadAhead(source, detector, stride, maxFrames, queue.Writer, decodeTime, stop.Token),
+            stop.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
         {
-            decodeTime.Start();
-            var more = frames.MoveNext();
-            decodeTime.Stop();
-            if (!more) break;
-
-            using (var frame = frames.Current)
+            while (true)
             {
-                cancellation.ThrowIfCancellationRequested();
-                if (frame.Index % stride != 0) continue;
+                waitTime.Start();
+                var more = queue.Reader.WaitToReadAsync(stop.Token).AsTask().GetAwaiter().GetResult();
+                waitTime.Stop();
+                if (!more) break;
+                var (frame, input) = queue.Reader.TryRead(out var item) ? item : throw new InvalidOperationException();
 
-                detectTime.Start();
-                var detections = detector.Detect(frame.Image);
-                detectTime.Stop();
-
-                trackTime.Start();
-                var ball = ballTracker.Step(detections, frame.Timestamp);
-                if (ball.State.Confidence <= 0) lost++;
-                else if (ball.State.Interpolated) predicted++;
-                else measured++;
-                var rods = rodTracker.Step(detections, frame.Timestamp);
-                for (var i = 0; i < rods.Count; i++)
-                    if (rods[i].Measured) rodMeasured[i]++;
-                dump?.Append(ObservationBuilder.Build(frame.Index, frame.Timestamp, ball, rods));
-                ballOverlay.Record(ball, frame.Timestamp);
-                trackTime.Stop();
-
-                processed++;
-                var show = onFrame is not null && (lastShown is null || clock.Elapsed - lastShown >= frameInterval);
-                if (show || writer is not null)
+                using (frame)
+                using (input)
                 {
-                    overlayTime.Start();
-                    rodOverlay.Draw(frame.Image, rods);
-                    ballOverlay.DrawRecorded(frame.Image, ball);
-                    overlayTime.Stop();
-                    renderTime.Start();
-                    writer?.Write(frame.Image);
-                    renderTime.Stop();
+                    cancellation.ThrowIfCancellationRequested();
+
+                    detectTime.Start();
+                    var detections = detector.Detect(frame.Image, input);
+                    detectTime.Stop();
+
+                    trackTime.Start();
+                    var ball = ballTracker.Step(detections, frame.Timestamp);
+                    if (ball.State.Confidence <= 0) lost++;
+                    else if (ball.State.Interpolated) predicted++;
+                    else measured++;
+                    var rods = rodTracker.Step(detections, frame.Timestamp);
+                    for (var i = 0; i < rods.Count; i++)
+                        if (rods[i].Measured) rodMeasured[i]++;
+                    dump?.Append(ObservationBuilder.Build(frame.Index, frame.Timestamp, ball, rods));
+                    ballOverlay.Record(ball, frame.Timestamp);
+                    trackTime.Stop();
+
+                    processed++;
+                    var show = onFrame is not null && (lastShown is null || clock.Elapsed - lastShown >= frameInterval);
+                    if (show || writer is not null)
+                    {
+                        overlayTime.Start();
+                        rodOverlay.Draw(frame.Image, rods);
+                        ballOverlay.DrawRecorded(frame.Image, ball);
+                        overlayTime.Stop();
+                        renderTime.Start();
+                        writer?.Write(frame.Image);
+                        renderTime.Stop();
+                    }
+                    if (show)
+                    {
+                        lastShown = clock.Elapsed;
+                        liveTime.Start();
+                        onFrame!(frame.Image, new AnalysisProgress(processed, Math.Max(planned, processed),
+                            processed / Math.Max(clock.Elapsed.TotalSeconds, 1e-6)));
+                        liveTime.Stop();
+                    }
                 }
-                if (show)
-                {
-                    lastShown = clock.Elapsed;
-                    liveTime.Start();
-                    onFrame!(frame.Image, new AnalysisProgress(processed, Math.Max(planned, processed),
-                        processed / Math.Max(clock.Elapsed.TotalSeconds, 1e-6)));
-                    liveTime.Stop();
-                }
-                if (maxFrames > 0 && processed >= maxFrames) break;
+            }
+            // The queue ends both when the recording does and when reading failed: tell them apart.
+            reader.GetAwaiter().GetResult();
+        }
+        finally
+        {
+            // On a stop or an error here, end the reader before the source it reads is disposed, and give
+            // back the frames and buffers it had queued.
+            stop.Cancel();
+            try { reader.Wait(); }
+            catch (AggregateException) { } // already surfaced above, or a consequence of this stop
+            while (queue.Reader.TryRead(out var left))
+            {
+                left.Input?.Dispose();
+                left.Frame.Dispose();
             }
         }
 
@@ -180,9 +214,51 @@ public static class FoosballAnalysis
         var detectorTimings = detectorStart is { } a && detectorEnd is { } b
             ? new DetectorFrameTimings(Ms(b.Letterbox - a.Letterbox), Ms(b.Inference - a.Inference), Ms(b.Decode - a.Decode))
             : null;
-        var timings = new FrameTimings(Ms(decodeTime.Elapsed), Ms(detectTime.Elapsed), detectorTimings, Ms(trackTime.Elapsed),
+        var timings = new FrameTimings(Ms(decodeTime.Elapsed), Ms(waitTime.Elapsed), Ms(detectTime.Elapsed), detectorTimings, Ms(trackTime.Elapsed),
             Ms(overlayTime.Elapsed), Ms(renderTime.Elapsed), Ms(liveTime.Elapsed), Ms(clock.Elapsed));
         return new AnalysisSummary(processed, measured, predicted, lost, rodMeasured, timings);
+    }
+
+    /// <summary>The reading thread: decodes, skips by stride, prepares the detector's input and queues both.</summary>
+    private static void ReadAhead(VideoFileFrameSource source, IFoosballDetector detector, int stride, int maxFrames,
+        ChannelWriter<(VideoFrame, DetectorInput?)> queue, Stopwatch decodeTime, CancellationToken stop)
+    {
+        try
+        {
+            var queued = 0;
+            using var frames = source.ReadFrames().GetEnumerator();
+            while (maxFrames <= 0 || queued < maxFrames)
+            {
+                decodeTime.Start();
+                var more = frames.MoveNext();
+                decodeTime.Stop();
+                if (!more) break;
+
+                var frame = frames.Current;
+                if (frame.Index % stride != 0)
+                {
+                    frame.Dispose();
+                    continue;
+                }
+                DetectorInput? input = null;
+                try
+                {
+                    input = detector.Prepare(frame.Image);
+                    queue.WriteAsync((frame, input), stop).AsTask().GetAwaiter().GetResult();
+                }
+                catch
+                {
+                    input?.Dispose();
+                    frame.Dispose();
+                    throw;
+                }
+                queued++;
+            }
+        }
+        finally
+        {
+            queue.Complete();
+        }
     }
 
     private static (TimeSpan Letterbox, TimeSpan Inference, TimeSpan Decode)? Snapshot(DetectorTimings? timings) =>
