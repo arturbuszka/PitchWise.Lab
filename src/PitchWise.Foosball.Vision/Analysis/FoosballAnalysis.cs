@@ -1,5 +1,5 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Threading.Channels;
 using OpenCvSharp;
 using PitchWise.Engine;
 using PitchWise.Foosball.Vision.Calibration;
@@ -133,20 +133,20 @@ public static class FoosballAnalysis
         // waiting for the CPU. The small bound keeps memory flat; the reader also stops on its own after
         // maxFrames, since nothing would take more.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        var queue = Channel.CreateBounded<(VideoFrame Frame, DetectorInput? Input)>(
-            new BoundedChannelOptions(2) { SingleReader = true, SingleWriter = true });
+        using var queue = new BlockingCollection<(VideoFrame Frame, DetectorInput? Input)>(boundedCapacity: 2);
         var reader = Task.Factory.StartNew(
-            () => ReadAhead(source, detector, stride, maxFrames, queue.Writer, decodeTime, stop.Token),
+            () => ReadAhead(source, detector, stride, maxFrames, queue, decodeTime, stop.Token),
             stop.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
             while (true)
             {
                 waitTime.Start();
-                var more = queue.Reader.WaitToReadAsync(stop.Token).AsTask().GetAwaiter().GetResult();
+                // False once the reader has called CompleteAdding and the queue is empty.
+                var more = queue.TryTake(out var item, Timeout.Infinite, stop.Token);
                 waitTime.Stop();
                 if (!more) break;
-                var (frame, input) = queue.Reader.TryRead(out var item) ? item : throw new InvalidOperationException();
+                var (frame, input) = item;
 
                 using (frame)
                 using (input)
@@ -201,7 +201,7 @@ public static class FoosballAnalysis
             stop.Cancel();
             try { reader.Wait(); }
             catch (AggregateException) { } // already surfaced above, or a consequence of this stop
-            while (queue.Reader.TryRead(out var left))
+            while (queue.TryTake(out var left))
             {
                 left.Input?.Dispose();
                 left.Frame.Dispose();
@@ -221,7 +221,7 @@ public static class FoosballAnalysis
 
     /// <summary>The reading thread: decodes, skips by stride, prepares the detector's input and queues both.</summary>
     private static void ReadAhead(VideoFileFrameSource source, IFoosballDetector detector, int stride, int maxFrames,
-        ChannelWriter<(VideoFrame, DetectorInput?)> queue, Stopwatch decodeTime, CancellationToken stop)
+        BlockingCollection<(VideoFrame, DetectorInput?)> queue, Stopwatch decodeTime, CancellationToken stop)
     {
         try
         {
@@ -244,7 +244,7 @@ public static class FoosballAnalysis
                 try
                 {
                     input = detector.Prepare(frame.Image);
-                    queue.WriteAsync((frame, input), stop).AsTask().GetAwaiter().GetResult();
+                    queue.Add((frame, input), stop); // waits while the queue is full
                 }
                 catch
                 {
@@ -257,7 +257,7 @@ public static class FoosballAnalysis
         }
         finally
         {
-            queue.Complete();
+            queue.CompleteAdding();
         }
     }
 
