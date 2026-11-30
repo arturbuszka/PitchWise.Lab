@@ -22,14 +22,25 @@
     <!-- content: an open analysis, or the new-analysis form when nothing is open -->
     <Panel Grid.Row="0" Grid.Column="2">
 
-      <Border Padding="24" IsVisible="{Binding !HasOpenAnalysis}">
-        <views:NewAnalysisView DataContext="{Binding NewAnalysis}" />
-      </Border>
+      <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasNothingOpen}">
+        <Button Grid.Row="0" Content="Open foosball…" HorizontalAlignment="Right" Margin="0,8,12,0"
+                FontSize="11" Padding="10,4" Command="{Binding OpenFoosballCommand}"
+                ToolTip.Tip="A folder written by: foosball analyze" />
+        <Border Grid.Row="1" Padding="24">
+          <views:NewAnalysisView DataContext="{Binding NewAnalysis}" />
+        </Border>
+      </Grid>
 
       <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasOpenAnalysis}">
         <Button Grid.Row="0" Content="✕ Close" HorizontalAlignment="Right" Margin="0,8,12,0"
                 FontSize="11" Padding="10,4" Command="{Binding CloseAnalysisCommand}" />
         <ContentControl Grid.Row="1" Content="{Binding Analysis}" />
+      </Grid>
+
+      <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasOpenFoosball}">
+        <Button Grid.Row="0" Content="✕ Close" HorizontalAlignment="Right" Margin="0,8,12,0"
+                FontSize="11" Padding="10,4" Command="{Binding CloseAnalysisCommand}" />
+        <ContentControl Grid.Row="1" Content="{Binding Foosball}" />
       </Grid>
 
     </Panel>

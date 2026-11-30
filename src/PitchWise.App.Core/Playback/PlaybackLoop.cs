@@ -1,5 +1,4 @@
 using OpenCvSharp;
-using PitchWise.Tracking.Datastruct;
 
 namespace PitchWise.App.Core.Playback;
 
@@ -9,8 +8,41 @@ namespace PitchWise.App.Core.Playback;
 /// (blit it) synchronously and never store the Mat, which the loop reuses for a later frame.
 /// </param>
 /// <param name="Index">Frame index, for the scrub bar.</param>
-/// <param name="Metadata">That frame's image metadata.</param>
-public readonly record struct RenderedFrame(Mat Image, int Index, Series Metadata);
+public readonly record struct RenderedFrame(Mat Image, int Index);
+
+/// <summary>
+/// Produces finished frames for the loop: decoded and drawn. One per kind of analysis, so the loop's
+/// threading and pacing are shared by football and foosball. NOT thread-safe: only the loop calls it.
+/// </summary>
+public interface IFrameRenderer
+{
+    int FrameCount { get; }
+
+    double Fps { get; }
+
+    /// <summary>Decodes frame <paramref name="index"/> into <paramref name="destination"/> and draws on it.</summary>
+    /// <returns>False if the frame could not be decoded.</returns>
+    bool Render(int index, Mat destination);
+}
+
+/// <summary>Football: frames from a job's source, overlay from its detections.</summary>
+public sealed class FootballFrameRenderer(IFrameSource source, OverlayRenderer overlay) : IFrameRenderer
+{
+    /// <summary>Set from the UI thread, read by the loop's; a torn read costs one frame drawn with the old toggles.</summary>
+    public OverlayOptions Options { get; set; } = OverlayOptions.Default;
+
+    public int FrameCount => source.FrameCount;
+
+    public double Fps => source.Fps;
+
+    public bool Render(int index, Mat destination)
+    {
+        var metadata = source.Metadata(index);
+        if (metadata is null || !source.TryRead(index, destination)) return false;
+        overlay.Draw(destination, metadata, Options);
+        return true;
+    }
+}
 
 /// <summary>
 /// Decodes and draws frames on its own thread, handing finished ones to the UI.
@@ -29,8 +61,7 @@ public readonly record struct RenderedFrame(Mat Image, int Index, Series Metadat
 /// </remarks>
 public sealed class PlaybackLoop : IDisposable
 {
-    private readonly IFrameSource _source;
-    private readonly OverlayRenderer _overlay;
+    private readonly IFrameRenderer _source;
     private readonly IFrameClock _clock;
     private readonly Action<RenderedFrame> _onFrame;
 
@@ -46,18 +77,15 @@ public sealed class PlaybackLoop : IDisposable
     private volatile int _requestedIndex;
     private volatile bool _seekPending;
     private double _rate = 1;
-    private OverlayOptions _options = OverlayOptions.Default;
     private int _currentIndex = -1;
 
     /// <param name="onFrame">
     /// Called on the loop's thread once a frame is drawn. Marshal to the UI inside it; the Mat is
     /// only valid for the duration of the call.
     /// </param>
-    public PlaybackLoop(IFrameSource source, OverlayRenderer overlay, IFrameClock clock,
-        Action<RenderedFrame> onFrame)
+    public PlaybackLoop(IFrameRenderer renderer, IFrameClock clock, Action<RenderedFrame> onFrame)
     {
-        _source = source;
-        _overlay = overlay;
+        _source = renderer;
         _clock = clock;
         _onFrame = onFrame;
 
@@ -102,11 +130,10 @@ public sealed class PlaybackLoop : IDisposable
     /// <summary>Playback speed; 1 is real time.</summary>
     public void SetRate(double rate) => _rate = Math.Clamp(rate, 0.1, 8);
 
-    /// <summary>Changes what is drawn and redraws the current frame, so a toggle is immediate
-    /// even while paused.</summary>
-    public void SetOverlay(OverlayOptions options)
+    /// <summary>Redraws the current frame after the renderer's options changed, so a toggle is
+    /// immediate even while paused.</summary>
+    public void Redraw()
     {
-        _options = options;
         if (!_playing) SeekTo(_currentIndex < 0 ? 0 : _currentIndex);
     }
 
@@ -151,16 +178,13 @@ public sealed class PlaybackLoop : IDisposable
 
     private bool RenderOne(int index)
     {
-        var metadata = _source.Metadata(index);
-        if (metadata is null || !_source.TryRead(index, _decode)) return false;
-
-        _overlay.Draw(_decode, metadata, _options);
+        if (!_source.Render(index, _decode)) return false;
         _currentIndex = index;
 
         // OpenCvSharp has no Cv2.Swap, but swapping the references is the same idea and just as
         // cheap: no pixels move, and both Mats stay alive to be reused for the next frames
         (_decode, _ready) = (_ready, _decode);
-        _onFrame(new RenderedFrame(_ready, index, metadata));
+        _onFrame(new RenderedFrame(_ready, index));
         return true;
     }
 

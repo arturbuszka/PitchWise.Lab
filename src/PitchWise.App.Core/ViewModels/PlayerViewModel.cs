@@ -10,6 +10,7 @@ namespace PitchWise.App.Core.ViewModels;
 public sealed partial class PlayerViewModel : ViewModelBase, IDisposable
 {
     private readonly PlaybackLoop _loop;
+    private readonly FootballFrameRenderer _renderer;
     private readonly IUiDispatcher _ui;
     private readonly double _fps;
 
@@ -24,7 +25,8 @@ public sealed partial class PlayerViewModel : ViewModelBase, IDisposable
         SeekIsExact = session.Frames.SeekIsExact;
         HasGroundTruth = session.Overlay.HasGroundTruth;
 
-        _loop = new PlaybackLoop(session.Frames, session.Overlay, clock, frame =>
+        _renderer = new FootballFrameRenderer(session.Frames, session.Overlay);
+        _loop = new PlaybackLoop(_renderer, clock, frame =>
         {
             FrameReady?.Invoke(frame);
             _ui.Post(() =>
@@ -105,9 +107,13 @@ public sealed partial class PlayerViewModel : ViewModelBase, IDisposable
     partial void OnShowJerseyNumbersChanged(bool value) => ApplyOverlay();
     partial void OnShowRolesChanged(bool value) => ApplyOverlay();
 
-    private void ApplyOverlay() => _loop.SetOverlay(new OverlayOptions(
-        ShowPitch, ShowEllipses, ShowRadar, ShowGroundTruthRadar,
-        ShowTrackIds, ShowJerseyNumbers, ShowRoles));
+    private void ApplyOverlay()
+    {
+        _renderer.Options = new OverlayOptions(
+            ShowPitch, ShowEllipses, ShowRadar, ShowGroundTruthRadar,
+            ShowTrackIds, ShowJerseyNumbers, ShowRoles);
+        _loop.Redraw();
+    }
 
     [RelayCommand]
     private void TogglePlay()

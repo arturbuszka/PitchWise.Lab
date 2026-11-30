@@ -182,7 +182,7 @@ public class PlaybackTests : IDisposable
         var seen = new List<int>();
         var gate = new object();
 
-        using var loop = new PlaybackLoop(source, overlay, new InstantClock(), frame =>
+        using var loop = new PlaybackLoop(new FootballFrameRenderer(source, overlay), new InstantClock(), frame =>
         {
             lock (gate) seen.Add(frame.Index);
         });
@@ -212,14 +212,16 @@ public class PlaybackTests : IDisposable
         using var overlay = new OverlayRenderer(new DataFrame());
         var count = 0;
 
-        using var loop = new PlaybackLoop(source, overlay, new InstantClock(),
+        var renderer = new FootballFrameRenderer(source, overlay);
+        using var loop = new PlaybackLoop(renderer, new InstantClock(),
             _ => Interlocked.Increment(ref count));
 
         loop.SeekTo(1);
         WaitUntil(() => Volatile.Read(ref count) == 1);
 
         // toggling the overlay while paused must redraw the current frame, not advance
-        loop.SetOverlay(new OverlayOptions(Radar: false));
+        renderer.Options = new OverlayOptions(Radar: false);
+        loop.Redraw();
         WaitUntil(() => Volatile.Read(ref count) == 2);
 
         Assert.Equal(1, loop.CurrentIndex);
@@ -234,7 +236,7 @@ public class PlaybackTests : IDisposable
         using var source = new FrameSequenceSource(imagePreds, fps: 25);
         using var overlay = new OverlayRenderer(new DataFrame());
 
-        var loop = new PlaybackLoop(source, overlay, new InstantClock(), _ => { });
+        var loop = new PlaybackLoop(new FootballFrameRenderer(source, overlay), new InstantClock(), _ => { });
         // gives the thread time to start waiting, which is where cancelling used to throw
         Thread.Sleep(200);
 

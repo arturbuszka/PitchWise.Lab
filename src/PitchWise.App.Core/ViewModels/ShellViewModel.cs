@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PitchWise.App.Core.Analysis;
+using PitchWise.App.Core.Foosball;
 using PitchWise.App.Core.Playback;
 using PitchWise.App.Core.Services;
 using PitchWise.App.Core.Tuning;
@@ -19,6 +20,7 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
     private readonly IUiDispatcher _ui;
     private readonly Func<IFrameClock> _clockFactory;
     private readonly ITuningService _tuning;
+    private readonly IFileDialogService _dialogs;
 
     /// <param name="clockFactory">
     /// A factory, not a clock: each playback loop paces from its own last-frame timestamp, so
@@ -26,7 +28,7 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
     /// </param>
     public ShellViewModel(JobQueueViewModel queue, NewAnalysisViewModel newAnalysis,
         IWorkspaceStore store, IFrameSourceFactory frameSources, IUiDispatcher ui,
-        Func<IFrameClock> clockFactory, ITuningService tuning)
+        Func<IFrameClock> clockFactory, ITuningService tuning, IFileDialogService dialogs)
     {
         Queue = queue;
         NewAnalysis = newAnalysis;
@@ -35,6 +37,7 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
         _ui = ui;
         _clockFactory = clockFactory;
         _tuning = tuning;
+        _dialogs = dialogs;
 
         Queue.LoadExisting();
     }
@@ -44,14 +47,23 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
     public NewAnalysisViewModel NewAnalysis { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasOpenAnalysis))]
+    [NotifyPropertyChangedFor(nameof(HasOpenAnalysis), nameof(HasNothingOpen))]
     private AnalysisViewModel? _analysis;
+
+    /// <summary>An opened foosball analysis; shown in place of a football one, never beside it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOpenFoosball), nameof(HasNothingOpen))]
+    private FoosballPlayerViewModel? _foosball;
 
     [ObservableProperty] private string _statusMessage = "Ready";
 
     [ObservableProperty] private bool _isOpening;
 
     public bool HasOpenAnalysis => Analysis is not null;
+
+    public bool HasOpenFoosball => Foosball is not null;
+
+    public bool HasNothingOpen => Analysis is null && Foosball is null;
 
     /// <summary>Loads a finished job's results and shows them.</summary>
     [RelayCommand]
@@ -67,7 +79,7 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
             var session = await Task.Run(() =>
                 AnalysisSession.Open(_store, job.Paths, _frameSources));
 
-            Analysis?.Dispose();
+            CloseAll();
             var analysis = new AnalysisViewModel(session, _ui, _clockFactory(), _tuning);
             Analysis = analysis;
             StatusMessage = session.Frames.SeekIsExact
@@ -88,13 +100,48 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>Opens a folder written by <c>foosball analyze</c>.</summary>
+    [RelayCommand]
+    private async Task OpenFoosballAsync()
+    {
+        if (IsOpening) return;
+        var folder = await _dialogs.PickFolderAsync("Choose a foosball analysis folder");
+        if (folder is null) return;
+
+        IsOpening = true;
+        StatusMessage = $"Opening {folder}…";
+        try
+        {
+            // replays the whole world_state.jsonl, so off the UI thread
+            var renderer = await Task.Run(() => FoosballFrameRenderer.Open(folder));
+            CloseAll();
+            Foosball = new FoosballPlayerViewModel(renderer, Path.GetFileName(folder.TrimEnd('/', '\\')), _ui, _clockFactory());
+            StatusMessage = $"{Foosball.Title} — {renderer.FrameCount} frames @ {renderer.Fps:F1} fps";
+        }
+        catch (Exception e)
+        {
+            StatusMessage = $"Could not open {folder}: {e.Message}";
+        }
+        finally
+        {
+            IsOpening = false;
+        }
+    }
+
     [RelayCommand]
     private void CloseAnalysis()
     {
-        Analysis?.Dispose();
-        Analysis = null;
+        CloseAll();
         StatusMessage = "Ready";
     }
 
-    public void Dispose() => Analysis?.Dispose();
+    private void CloseAll()
+    {
+        Analysis?.Dispose();
+        Analysis = null;
+        Foosball?.Dispose();
+        Foosball = null;
+    }
+
+    public void Dispose() => CloseAll();
 }

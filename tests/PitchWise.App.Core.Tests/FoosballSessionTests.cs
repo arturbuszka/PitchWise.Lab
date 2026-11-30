@@ -107,5 +107,27 @@ public sealed class FoosballSessionTests : IDisposable
         Assert.Equal(default, image.At<Vec3b>(30, 30));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MiniTableIsTurnedLikeThePicture(bool cameraTurned)
+    {
+        if (cameraTurned) // the same table seen from the other side: x = 0 on the right of the picture
+            File.WriteAllText(Path.Combine(_folder, AnalysisFolder.CalibrationFile),
+                """{ "imageWidth": 800, "imageHeight": 600, "corners": [[700,450],[100,450],[100,100],[700,100]] }""");
+        var session = FoosballSession.Open(_folder, ImageSize);
+        using var image = new Mat(ImageSize, MatType.CV_8UC3, Scalar.Black);
+
+        new FoosballOverlay(session).Draw(image, 0, new FoosballOverlayOptions(false, false, false, false, MiniTable: true));
+
+        // The Left goal (team A, blue) sits on the side of the picture where x = 0 is.
+        var miniLeft = ImageSize.Width - 12 - 300;
+        var leftEdge = image.At<Vec3b>(ImageSize.Height - 12 - 85, miniLeft + 1);
+        var rightEdge = image.At<Vec3b>(ImageSize.Height - 12 - 85, ImageSize.Width - 12 - 1);
+        var (blue, red) = cameraTurned ? (rightEdge, leftEdge) : (leftEdge, rightEdge);
+        Assert.True(blue.Item0 > 200 && blue.Item2 < 50, $"blue goal expected, got {blue}");
+        Assert.True(red.Item2 > 200 && red.Item0 < 50, $"red goal expected, got {red}");
+    }
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 }

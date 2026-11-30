@@ -191,6 +191,13 @@ Do tego czasu dane zbieramy na stole testowym.
     z góry w metrach. Pauza, przewijanie, włączanie warstw. App korzysta z `Foosball.Vision`, nie odwrotnie.
   - Gotowe, gdy: film 5 odtwarza się w App z nakładką.
 
+- [ ] **3.10 Poprawka domyślnych przełączników w App (piłka nożna)**
+  - Cel: pierwsza klatka analizy piłkarskiej z nakładką.
+  - Zakres: `OverlayOptions.Default => new()` na `record struct` daje same `false` (struktura pomija
+    wartości domyślne), więc do pierwszego kliknięcia przełącznika nakładka jest wyłączona. Ten sam błąd
+    złapał test w 3.9a dla `FoosballOverlayOptions`.
+  - Gotowe, gdy: test, że `OverlayOptions.Default` ma włączone warstwy, i pierwsza klatka z nakładką.
+
 ### Etap 4 — Reguły i statystyki
 
 - [ ] **4.1 Posiadanie per drążek i gracz**

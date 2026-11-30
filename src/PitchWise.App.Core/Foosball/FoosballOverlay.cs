@@ -16,7 +16,7 @@ public sealed record FoosballOverlayOptions(
 /// Draws one foosball frame's state onto the image: table outline, figures, the engine's ball with
 /// its recent path, and a top-down mini table in the corner, like the radar of the football overlay.
 /// </summary>
-public sealed class FoosballOverlay(FoosballSession session)
+public sealed class FoosballOverlay
 {
     private static readonly Scalar MeasuredColor = new(0, 255, 0);
     private static readonly Scalar PredictedColor = new(0, 128, 255);
@@ -24,8 +24,29 @@ public sealed class FoosballOverlay(FoosballSession session)
     private static readonly Scalar TeamBColor = new(0, 0, 230); // red: Right
     private static readonly Scalar TableColor = new(0, 255, 255);
 
-    private const int MiniTableWidth = 300;
+    private const int MiniTableLength = 300; // pixels along the table's length
     private const int MiniTableMargin = 12;
+
+    private readonly FoosballSession session;
+
+    // The mini table is turned like the table in the picture, so left/right and up/down match the
+    // video; drawn in table coordinates it looks rotated whenever the camera faces the other way.
+    private readonly bool _lengthIsHorizontal;
+    private readonly bool _flipX;
+    private readonly bool _flipY;
+
+    public FoosballOverlay(FoosballSession session)
+    {
+        this.session = session;
+        var t = session.Table;
+        var alongX = session.Projection.ToImage(new Point2d(t.Length, t.Width / 2), 0)
+                     - session.Projection.ToImage(new Point2d(0, t.Width / 2), 0);
+        var alongY = session.Projection.ToImage(new Point2d(t.Length / 2, t.Width), 0)
+                     - session.Projection.ToImage(new Point2d(t.Length / 2, 0), 0);
+        _lengthIsHorizontal = Math.Abs(alongX.X) >= Math.Abs(alongX.Y);
+        _flipX = (_lengthIsHorizontal ? alongX.X : alongX.Y) < 0;
+        _flipY = (_lengthIsHorizontal ? alongY.Y : alongY.X) < 0;
+    }
 
     public void Draw(Mat image, int index, FoosballOverlayOptions options)
     {
@@ -69,11 +90,19 @@ public sealed class FoosballOverlay(FoosballSession session)
     private void DrawMiniTable(Mat image, FrameObservation observation, BallState ball)
     {
         var t = session.Table;
-        var scale = MiniTableWidth / t.Length;
-        var size = new Size(MiniTableWidth, (int)Math.Round(t.Width * scale));
+        var scale = MiniTableLength / t.Length;
+        var (length, width) = (MiniTableLength, (int)Math.Round(t.Width * scale));
+        var size = _lengthIsHorizontal ? new Size(length, width) : new Size(width, length);
         var origin = new Point(image.Width - size.Width - MiniTableMargin, image.Height - size.Height - MiniTableMargin);
         if (origin.X < 0 || origin.Y < 0) return; // image too small for it
-        Point At(double x, double y) => new(origin.X + (int)Math.Round(x * scale), origin.Y + (int)Math.Round(y * scale));
+        Point At(double x, double y)
+        {
+            var along = (int)Math.Round((_flipX ? t.Length - x : x) * scale);
+            var across = (int)Math.Round((_flipY ? t.Width - y : y) * scale);
+            return _lengthIsHorizontal
+                ? new Point(origin.X + along, origin.Y + across)
+                : new Point(origin.X + across, origin.Y + along);
+        }
 
         Cv2.Rectangle(image, new Rect(origin, size), new Scalar(40, 90, 40), -1);
         Cv2.Rectangle(image, new Rect(origin, size), Scalar.White, 1);
