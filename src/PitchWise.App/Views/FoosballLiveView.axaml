@@ -29,6 +29,8 @@
                        MinWidth="110" IsEnabled="{Binding IsIdle}"
                        ToolTip.Tip="Analyse only the first N seconds; 0 analyses the whole recording" />
         <TextBlock Text="s (0 = all)" VerticalAlignment="Center" />
+        <CheckBox Content="Write render.mp4" IsChecked="{Binding WriteRender}" IsEnabled="{Binding IsIdle}" Margin="10,0,0,0"
+                  ToolTip.Tip="The recording with the overlay, for watching outside the app; the player here does not need it, and it slows the analysis" />
       </StackPanel>
 
       <Border Grid.Column="1" Width="1" Background="#333" Margin="14,4" />

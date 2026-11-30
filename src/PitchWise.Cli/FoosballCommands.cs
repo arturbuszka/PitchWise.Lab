@@ -61,14 +61,16 @@ static class FoosballCommands
     /// </summary>
     /// <param name="outDir">Null puts it beside the recording, where PitchWise.App looks for it.</param>
     /// <param name="calibration">Null takes the recording's <c>film.calib.json</c>.</param>
+    /// <param name="writeRender">False skips <c>render.mp4</c>, which PitchWise.App does not need.</param>
     public static int Analyze(string input, string? outDir, string? calibration, string tableConfig, string engineConfig,
-        string trackerConfig, string detectorConfig, int stride, int maxFrames)
+        string trackerConfig, string detectorConfig, int stride, int maxFrames, bool writeRender = true)
     {
         var folder = outDir ?? AnalysisFolder.ForVideo(input);
         return RunAnalysis(input, calibration ?? AnalysisFolder.CalibrationForVideo(input), tableConfig, engineConfig,
             trackerConfig, detectorConfig, (configs, detector, progress) =>
             {
-                var summary = FoosballAnalysis.RunToFolder(input, folder, configs, detector, stride, maxFrames, progress);
+                var summary = FoosballAnalysis.RunToFolder(input, folder, configs, detector, stride, maxFrames, progress,
+                    writeRender: writeRender);
                 Console.WriteLine($"written: {folder}");
                 return summary;
             });

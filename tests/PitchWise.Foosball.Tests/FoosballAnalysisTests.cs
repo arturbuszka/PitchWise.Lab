@@ -53,6 +53,23 @@ public sealed class FoosballAnalysisTests : IDisposable
     }
 
     [Fact]
+    public void WithoutRenderTheFolderHasNoVideoAndTheSameObservations()
+    {
+        var folder = AnalysisFolder.ForVideo(_video);
+        FoosballAnalysis.RunToFolder(_video, folder, _configs, new MovingBall());
+        var withRender = File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile)).Skip(1).ToList();
+        var shown = 0;
+
+        FoosballAnalysis.RunToFolder(_video, folder, _configs, new MovingBall(), writeRender: false,
+            frameInterval: TimeSpan.FromHours(1), onFrame: (_, _) => shown++);
+
+        Assert.False(File.Exists(Path.Combine(folder, AnalysisFolder.RenderFile))); // the earlier one is gone too
+        Assert.True(File.Exists(Path.Combine(folder, AnalysisFolder.SessionFile)));
+        Assert.Equal(withRender, File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile)).Skip(1));
+        Assert.Equal(1, shown); // only the first frame, the interval never passes
+    }
+
+    [Fact]
     public void StopsAfterMaxFrames()
     {
         var summary = FoosballAnalysis.RunToFolder(_video, AnalysisFolder.ForVideo(_video), _configs, new MovingBall(), maxFrames: 7);

@@ -78,7 +78,9 @@ or in the desktop app: start it with `tools/run-app.sh` (this puts the CUDA libr
 click **Open foosball…** and choose the recording. If the recording has no analysis yet, the app runs
 one, after the calibration if there isn't one, and shows it as it goes, then opens the player.
 **Stop** ends a run early. Before **Analyse**, `first … s` limits a run to the start of the recording,
-for a quick check. If it does, the player opens straight away, and
+for a quick check. The app doesn't write `render.mp4` unless **Write render.mp4** is ticked: its player
+draws the overlay itself, and encoding the video takes half the time of a run (about 19 instead of 10
+frames per second on a GTX 1660 Ti). If it does, the player opens straight away, and
 **Recompute** runs the analysis again, for example after a config change.
 
 The analysis goes to a folder next to the video, `game.foosball/`:
@@ -86,7 +88,7 @@ The analysis goes to a folder next to the video, `game.foosball/`:
 | File | Contents |
 |---|---|
 | `world_state.jsonl` | What was seen in each frame: the ball and the figures in table coordinates |
-| `render.mp4` | The video with the overlay |
+| `render.mp4` | The video with the overlay, for watching outside the app; not written with `--no-render` or by the app unless asked |
 | `session.json` | Which video the analysis belongs to |
 | `calibration.json`, `table.json`, `engine.json`, `tracker.json` | Copies of the configs used, so the folder still describes that run after the configs change |
 
@@ -103,6 +105,7 @@ These go after the command. `detect` takes only `--detector`, `--stride` and `--
 | `--tracker <json>` | `configs/foosball/tracker.json` | Ball and rod tracking |
 | `--stride <n>` | 1 | Process every n-th frame |
 | `--max-frames <n>` | 0 (all) | Stop after n processed frames |
+| `--no-render` | off | `analyze` only: skip `render.mp4`, about twice as fast |
 
 For a quick check of a new recording, use `--max-frames 500`.
 

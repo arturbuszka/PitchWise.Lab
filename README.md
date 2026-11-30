@@ -17,7 +17,8 @@ and guests see the score and live stats on a TV. The plan, the hardware and the 
 
 Working now, offline on a recording from above (tested on a small table, filmed with a phone at 240 fps):
 
-- a YOLO11n detector for the ball and the figures, trained in this repo ([eval](docs/foosball/eval.md))
+- a YOLO11n detector for the ball and the figures, trained on our own frames
+  ([dataset on Roboflow](https://universe.roboflow.com/arturs-workspace-7c7md/smartfoosball), [eval](docs/foosball/eval.md))
 - table calibration from the four playfield corners
 - ball tracking, with the path predicted through short occlusions
 - rod tracking, with each figure placed on its rod

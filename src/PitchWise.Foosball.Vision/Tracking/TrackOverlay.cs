@@ -15,6 +15,13 @@ public sealed class TrackOverlay(BallTracker tracker, double trailSeconds)
 
     public void Draw(Mat image, BallTrack track, TimeSpan timestamp)
     {
+        Record(track, timestamp);
+        DrawRecorded(image, track);
+    }
+
+    /// <summary>Adds a frame to the trail without drawing, for frames nobody will see.</summary>
+    public void Record(BallTrack track, TimeSpan timestamp)
+    {
         // A lost ball has no position; clearing also keeps the trail from jumping to where it is found again.
         if (track.State.Confidence <= 0)
         {
@@ -25,6 +32,12 @@ public sealed class TrackOverlay(BallTracker tracker, double trailSeconds)
         var p = tracker.ToImage(track.State.X, track.State.Y);
         _trail.Enqueue((timestamp, new Point((int)Math.Round(p.X), (int)Math.Round(p.Y)), track.State.Interpolated));
         while ((timestamp - _trail.Peek().Time).TotalSeconds > trailSeconds) _trail.Dequeue();
+    }
+
+    /// <summary>Draws the trail up to the last <see cref="Record"/>, which had <paramref name="track"/>.</summary>
+    public void DrawRecorded(Mat image, BallTrack track)
+    {
+        if (track.State.Confidence <= 0 || _trail.Count == 0) return;
 
         Point? previous = null;
         foreach (var (_, pixel, predicted) in _trail)

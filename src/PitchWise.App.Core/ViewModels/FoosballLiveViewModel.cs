@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenCvSharp;
@@ -51,6 +50,9 @@ public sealed partial class FoosballLiveViewModel : ViewModelBase, IDisposable
     /// <summary>Analyse only the start of the recording; 0 means all of it. For trying configs quickly.</summary>
     [ObservableProperty] private double _firstSeconds;
 
+    /// <summary>Also write <c>render.mp4</c>, the recording with the overlay; the player does not need it, and it costs about a third of the run.</summary>
+    [ObservableProperty] private bool _writeRender;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StopCommand))]
@@ -75,13 +77,14 @@ public sealed partial class FoosballLiveViewModel : ViewModelBase, IDisposable
         Progress = 0;
         StatusText = "Starting…";
         var seconds = FirstSeconds;
-        Running = Task.Run(() => Analyse(seconds, run.Token));
+        var writeRender = WriteRender;
+        Running = Task.Run(() => Analyse(seconds, writeRender, run.Token));
     }
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
     public void Stop() => _run?.Cancel();
 
-    private async Task Analyse(double seconds, CancellationToken cancellation)
+    private async Task Analyse(double seconds, bool writeRender, CancellationToken cancellation)
     {
         string status;
         var finished = false;
@@ -97,14 +100,10 @@ public sealed partial class FoosballLiveViewModel : ViewModelBase, IDisposable
             }
 
             using var detector = _setup.CreateDetector();
-            var shown = Stopwatch.StartNew();
-            var first = true;
             var summary = FoosballAnalysis.RunToFolder(Video, Folder, _setup.ConfigsFor(Video), detector,
-                maxFrames: maxFrames, cancellation: cancellation, onFrame: (image, progress) =>
+                maxFrames: maxFrames, cancellation: cancellation, writeRender: writeRender, frameInterval: FrameInterval,
+                onFrame: (image, progress) =>
                 {
-                    if (!first && shown.Elapsed < FrameInterval) return;
-                    first = false;
-                    shown.Restart();
                     FrameReady?.Invoke(image);
                     _ui.Post(() =>
                     {

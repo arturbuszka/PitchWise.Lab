@@ -25,7 +25,7 @@ files are present.
 
 ### Foosball detector
 
-YOLO11n fine-tuned on our own frames: classes `0 ball`, `1 figure`, input `[1, 3, 1280, 1280]`,
+YOLO11n fine-tuned on our own frames ([`smartfoosball` on Roboflow Universe](https://universe.roboflow.com/arturs-workspace-7c7md/smartfoosball)): classes `0 ball`, `1 figure`, input `[1, 3, 1280, 1280]`,
 output `[1, 6, 33600]`. Data and labelling rules: `tools/training/README.md`. Trained in Colab
 (`imgsz=1280, epochs=100, batch=16`), then exported with:
 

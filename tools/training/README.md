@@ -1,6 +1,6 @@
 # Dane do treningu YOLO (piłkarzyki)
 
-Zbiór żyje w Roboflow (projekt `smartfoosball`), eksport poza repo:
+Zbiór żyje w Roboflow (projekt [`smartfoosball`](https://universe.roboflow.com/arturs-workspace-7c7md/smartfoosball)), eksport poza repo:
 `~/Studia/PROJEKTP/data_set_training/versions/<wersja>/` w formacie YOLOv11. Opis nagrań: `docs/foosball/recordings.md`.
 
 ## Klasy

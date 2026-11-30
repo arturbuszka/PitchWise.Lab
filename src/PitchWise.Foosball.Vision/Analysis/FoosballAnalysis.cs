@@ -45,14 +45,18 @@ public static class FoosballAnalysis
     /// last: a stopped or failed run leaves no session, so it is never opened as a finished analysis.
     /// </summary>
     /// <exception cref="OperationCanceledException">The run was stopped through <paramref name="cancellation"/>.</exception>
+    /// <param name="writeRender">Also write <c>render.mp4</c>; encoding it costs about a third of the run.</param>
     public static AnalysisSummary RunToFolder(string video, string folder, AnalysisConfigs configs, IFoosballDetector detector,
-        int stride = 1, int maxFrames = 0, Action<Mat, AnalysisProgress>? onFrame = null, CancellationToken cancellation = default)
+        int stride = 1, int maxFrames = 0, Action<Mat, AnalysisProgress>? onFrame = null, CancellationToken cancellation = default,
+        bool writeRender = true, TimeSpan frameInterval = default)
     {
         Directory.CreateDirectory(folder);
         File.Delete(Path.Combine(folder, AnalysisFolder.SessionFile));
+        var render = Path.Combine(folder, AnalysisFolder.RenderFile);
+        File.Delete(render); // one from an earlier run would no longer match world_state.jsonl
 
-        var summary = Run(video, Path.Combine(folder, AnalysisFolder.RenderFile), Path.Combine(folder, AnalysisFolder.WorldStateFile),
-            configs, detector, stride, maxFrames, onFrame, cancellation);
+        var summary = Run(video, writeRender ? render : null, Path.Combine(folder, AnalysisFolder.WorldStateFile),
+            configs, detector, stride, maxFrames, onFrame, cancellation, frameInterval);
 
         // Snapshots, so the folder still describes this run after the configs in the repo change.
         File.Copy(configs.Calibration, Path.Combine(folder, AnalysisFolder.CalibrationFile), overwrite: true);
@@ -63,13 +67,17 @@ public static class FoosballAnalysis
         return summary;
     }
 
-    /// <summary>Tracks the recording and writes the review video, plus the engine's input when <paramref name="worldStatePath"/> is set.</summary>
+    /// <summary>Tracks the recording and writes the review video when <paramref name="renderPath"/> is set, the engine's input when <paramref name="worldStatePath"/> is.</summary>
     /// <param name="stride">Analyse every Nth frame; the review video plays at fps / N so its speed stays real.</param>
     /// <param name="maxFrames">Stop after this many analysed frames; 0 means the whole recording.</param>
-    /// <param name="onFrame">Gets every finished frame with its overlay, for a live view. The image is only valid during the call.</param>
-    public static AnalysisSummary Run(string video, string renderPath, string? worldStatePath, AnalysisConfigs configs,
+    /// <param name="onFrame">Gets finished frames with their overlay, for a live view. The image is only valid during the call.</param>
+    /// <param name="frameInterval">
+    /// Least time between two <paramref name="onFrame"/> calls; zero gets every frame. Frames neither shown
+    /// nor written skip the overlay, which is most of its cost when there is no review video.
+    /// </param>
+    public static AnalysisSummary Run(string video, string? renderPath, string? worldStatePath, AnalysisConfigs configs,
         IFoosballDetector detector, int stride = 1, int maxFrames = 0, Action<Mat, AnalysisProgress>? onFrame = null,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default, TimeSpan frameInterval = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(stride, 1);
         var table = TableModel.Load(configs.Table);
@@ -81,11 +89,7 @@ public static class FoosballAnalysis
         var rodTracker = new RodTracker(calibration, options);
         var rodOverlay = new RodOverlay(new HeightProjection(calibration, options), options.RodHeight);
 
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(renderPath))!);
-        // MPEG-4 caps the timebase denominator at 65535, so 239.493 fps cannot be stored exactly.
-        using var writer = new VideoWriter(renderPath, FourCC.FromString("mp4v"), Math.Round(source.Fps / stride, 2),
-            new Size(source.Width, source.Height));
-        if (!writer.IsOpened()) throw new IOException($"Cannot write {renderPath}");
+        using var writer = renderPath is null ? null : OpenWriter(renderPath, source.Fps / stride, new Size(source.Width, source.Height));
         using var dump = worldStatePath is null ? null : new WorldStateJsonl(new StreamWriter(worldStatePath),
             new WorldStateJsonl.Header(source.Fps, stride, table.Length, table.Width, NormalizedCoords: false), ownsWriter: true);
 
@@ -98,6 +102,7 @@ public static class FoosballAnalysis
         var rodMeasured = new int[table.Rods.Count];
         var detectTime = new Stopwatch();
         var clock = Stopwatch.StartNew();
+        TimeSpan? lastShown = null;
         foreach (var frame in source.ReadFrames())
         {
             using (frame)
@@ -118,12 +123,21 @@ public static class FoosballAnalysis
                     if (rods[i].Measured) rodMeasured[i]++;
                 dump?.Append(ObservationBuilder.Build(frame.Index, frame.Timestamp, ball, rods));
 
-                rodOverlay.Draw(frame.Image, rods);
-                ballOverlay.Draw(frame.Image, ball, frame.Timestamp);
-                writer.Write(frame.Image);
+                ballOverlay.Record(ball, frame.Timestamp);
                 processed++;
-                onFrame?.Invoke(frame.Image, new AnalysisProgress(processed, Math.Max(planned, processed),
-                    processed / Math.Max(clock.Elapsed.TotalSeconds, 1e-6)));
+                var show = onFrame is not null && (lastShown is null || clock.Elapsed - lastShown >= frameInterval);
+                if (show || writer is not null)
+                {
+                    rodOverlay.Draw(frame.Image, rods);
+                    ballOverlay.DrawRecorded(frame.Image, ball);
+                    writer?.Write(frame.Image);
+                }
+                if (show)
+                {
+                    lastShown = clock.Elapsed;
+                    onFrame!(frame.Image, new AnalysisProgress(processed, Math.Max(planned, processed),
+                        processed / Math.Max(clock.Elapsed.TotalSeconds, 1e-6)));
+                }
                 if (maxFrames > 0 && processed >= maxFrames) break;
             }
         }
@@ -131,5 +145,15 @@ public static class FoosballAnalysis
         var per = (double)Math.Max(1, processed);
         return new AnalysisSummary(processed, measured, predicted, lost, rodMeasured,
             detectTime.Elapsed.TotalMilliseconds / per, clock.Elapsed.TotalMilliseconds / per);
+    }
+
+    private static VideoWriter OpenWriter(string path, double fps, Size size)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        // MPEG-4 caps the timebase denominator at 65535, so 239.493 fps cannot be stored exactly.
+        var writer = new VideoWriter(path, FourCC.FromString("mp4v"), Math.Round(fps, 2), size);
+        if (writer.IsOpened()) return writer;
+        writer.Dispose();
+        throw new IOException($"Cannot write {path}");
     }
 }
