@@ -1,12 +1,11 @@
 using System.Diagnostics;
 using System.Globalization;
 using OpenCvSharp;
-using PitchWise.Engine;
 using PitchWise.Foosball;
+using PitchWise.Foosball.Vision.Analysis;
 using PitchWise.Foosball.Vision.Calibration;
 using PitchWise.Foosball.Vision.Detection;
 using PitchWise.Foosball.Vision.Frames;
-using PitchWise.Foosball.Vision.Tracking;
 
 /// <summary>The <c>foosball</c> commands: offline analysis of table recordings.</summary>
 static class FoosballCommands
@@ -48,82 +47,61 @@ static class FoosballCommands
     /// </summary>
     public static int Track(string input, string output, string? calibration, string tableConfig, string engineConfig,
         string trackerConfig, string detectorConfig, int stride, int maxFrames) =>
-        RunTracking(input, output, null, calibration, tableConfig, engineConfig, trackerConfig, detectorConfig, stride, maxFrames);
+        RunAnalysis(input, calibration, tableConfig, engineConfig, trackerConfig, detectorConfig, (configs, detector, progress) =>
+        {
+            var summary = FoosballAnalysis.Run(input, output, null, configs, detector, stride, maxFrames, progress);
+            Console.WriteLine($"written: {output}");
+            return summary;
+        });
 
     /// <summary>
     /// Like <c>analyze</c> for football: one folder with <c>world_state.jsonl</c>, the observations the
     /// engine replays, <c>render.mp4</c>, and what PitchWise.App needs to open it (see <see cref="AnalysisFolder"/>).
     /// <c>result.json</c> comes with the foosball statistics (stage 4).
     /// </summary>
-    public static int Analyze(string input, string outDir, string? calibration, string tableConfig, string engineConfig,
+    /// <param name="outDir">Null puts it beside the recording, where PitchWise.App looks for it.</param>
+    /// <param name="calibration">Null takes the recording's <c>film.calib.json</c>.</param>
+    public static int Analyze(string input, string? outDir, string? calibration, string tableConfig, string engineConfig,
         string trackerConfig, string detectorConfig, int stride, int maxFrames)
     {
-        if (calibration is null)
-        {
-            Console.Error.WriteLine("--calib <calib.json> is required, see foosball calibrate");
-            return 1;
-        }
-        Directory.CreateDirectory(outDir);
-        var result = RunTracking(input, Path.Combine(outDir, AnalysisFolder.RenderFile),
-            Path.Combine(outDir, AnalysisFolder.WorldStateFile),
-            calibration, tableConfig, engineConfig, trackerConfig, detectorConfig, stride, maxFrames);
-        if (result != 0) return result;
-
-        // Snapshots, so the folder still describes this run after the configs in the repo change.
-        File.Copy(calibration, Path.Combine(outDir, AnalysisFolder.CalibrationFile), overwrite: true);
-        File.Copy(tableConfig, Path.Combine(outDir, AnalysisFolder.TableFile), overwrite: true);
-        File.Copy(engineConfig, Path.Combine(outDir, AnalysisFolder.EngineFile), overwrite: true);
-        File.Copy(trackerConfig, Path.Combine(outDir, AnalysisFolder.TrackerFile), overwrite: true);
-        new AnalysisFolder(Path.GetFullPath(input)).Save(outDir);
-        return 0;
+        var folder = outDir ?? AnalysisFolder.ForVideo(input);
+        return RunAnalysis(input, calibration ?? AnalysisFolder.CalibrationForVideo(input), tableConfig, engineConfig,
+            trackerConfig, detectorConfig, (configs, detector, progress) =>
+            {
+                var summary = FoosballAnalysis.RunToFolder(input, folder, configs, detector, stride, maxFrames, progress);
+                Console.WriteLine($"written: {folder}");
+                return summary;
+            });
     }
 
-    private static int RunTracking(string input, string output, string? worldStatePath, string? calibration,
-        string tableConfig, string engineConfig, string trackerConfig, string detectorConfig, int stride, int maxFrames)
+    private static int RunAnalysis(string input, string? calibration, string tableConfig, string engineConfig,
+        string trackerConfig, string detectorConfig,
+        Func<AnalysisConfigs, IFoosballDetector, Action<Mat, AnalysisProgress>, AnalysisSummary> run)
     {
-        if (calibration is null)
+        if (calibration is null || !File.Exists(calibration))
         {
-            Console.Error.WriteLine("--calib <calib.json> is required, see foosball calibrate");
-            return 1;
-        }
-        if (stride < 1)
-        {
-            Console.Error.WriteLine("--stride must be at least 1");
+            Console.Error.WriteLine($"no calibration {calibration}: pass --calib <calib.json>, see foosball calibrate");
             return 1;
         }
         var table = TableModel.Load(tableConfig);
-        var options = TrackerOptions.Load(trackerConfig);
-        using var source = new VideoFileFrameSource(input);
-        var tableCalibration = TableCalibration.Load(calibration, new Size(source.Width, source.Height), table);
-        var tracker = new BallTracker(tableCalibration, FoosballEngineConfig.Load(engineConfig, table), options);
-        var overlay = new TrackOverlay(tracker, options.TrailSeconds);
-        var rodTracker = new RodTracker(tableCalibration, options);
-        var rodOverlay = new RodOverlay(new HeightProjection(tableCalibration, options), options.RodHeight);
         using var detector = new YoloOnnxDetector(DetectorOptions.Load(detectorConfig));
-        using var dump = worldStatePath is null ? null : new WorldStateJsonl(new StreamWriter(worldStatePath),
-            new WorldStateJsonl.Header(source.Fps, stride, table.Length, table.Width, NormalizedCoords: false), ownsWriter: true);
+        Console.WriteLine($"{input}: detector on {detector.Provider}");
 
-        int measured = 0, predicted = 0, lost = 0;
-        var rodMeasured = new int[table.Rods.Count];
-        var processed = ProcessVideo(source, detector, input, output, stride, maxFrames, (frame, detections) =>
+        var lastStep = -1;
+        var summary = run(new AnalysisConfigs(calibration, tableConfig, engineConfig, trackerConfig), detector, (_, p) =>
         {
-            var track = tracker.Step(detections, frame.Timestamp);
-            if (track.State.Confidence <= 0) lost++;
-            else if (track.State.Interpolated) predicted++;
-            else measured++;
-            var rods = rodTracker.Step(detections, frame.Timestamp);
-            for (var i = 0; i < rods.Count; i++)
-                if (rods[i].Measured) rodMeasured[i]++;
-            dump?.Append(ObservationBuilder.Build(frame.Index, frame.Timestamp, track, rods));
-            rodOverlay.Draw(frame.Image, rods);
-            overlay.Draw(frame.Image, track, frame.Timestamp);
+            var step = (int)(p.Fraction * 20);
+            if (step == lastStep) return;
+            lastStep = step;
+            Console.WriteLine($"  {step * 5}% ({p.Processed}/{p.Planned}, {p.FramesPerSecond:F1} fps)");
         });
-        if (processed < 0) return 1;
+
+        var n = summary.Processed;
+        Console.WriteLine($"frames: {n}, detector {summary.DetectorMsPerFrame:F1} ms/frame, all {summary.TotalMsPerFrame:F1} ms/frame");
         for (var i = 0; i < table.Rods.Count; i++)
-            Console.WriteLine($"rod {table.Rods[i].Owner} {table.Rods[i].Role}: measured {Percent(rodMeasured[i], processed)}");
-        Console.WriteLine($"ball measured: {Percent(measured, processed)}, predicted: {Percent(predicted, processed)}, " +
-                          $"lost: {Percent(lost, processed)}");
-        if (worldStatePath is not null) Console.WriteLine($"written: {worldStatePath}");
+            Console.WriteLine($"rod {table.Rods[i].Owner} {table.Rods[i].Role}: measured {Percent(summary.RodMeasured[i], n)}");
+        Console.WriteLine($"ball measured: {Percent(summary.BallMeasured, n)}, predicted: {Percent(summary.BallPredicted, n)}, " +
+                          $"lost: {Percent(summary.BallLost, n)}");
         return 0;
     }
 

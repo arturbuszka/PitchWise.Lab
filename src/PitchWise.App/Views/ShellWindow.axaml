@@ -25,7 +25,7 @@
       <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasNothingOpen}">
         <Button Grid.Row="0" Content="Open foosball…" HorizontalAlignment="Right" Margin="0,8,12,0"
                 FontSize="11" Padding="10,4" Command="{Binding OpenFoosballCommand}"
-                ToolTip.Tip="A folder written by: foosball analyze" />
+                ToolTip.Tip="A recording; opens its analysis, or analyses it with a live view" />
         <Border Grid.Row="1" Padding="24">
           <views:NewAnalysisView DataContext="{Binding NewAnalysis}" />
         </Border>
@@ -38,9 +38,19 @@
       </Grid>
 
       <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasOpenFoosball}">
-        <Button Grid.Row="0" Content="✕ Close" HorizontalAlignment="Right" Margin="0,8,12,0"
-                FontSize="11" Padding="10,4" Command="{Binding CloseAnalysisCommand}" />
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Margin="0,8,12,0">
+          <Button Content="↻ Recompute" FontSize="11" Padding="10,4" Command="{Binding RecomputeFoosballCommand}"
+                  ToolTip.Tip="Analyse the recording again with the current configs" />
+          <Button Content="✕ Close" FontSize="11" Padding="10,4" Command="{Binding CloseAnalysisCommand}" />
+        </StackPanel>
         <ContentControl Grid.Row="1" Content="{Binding Foosball}" />
+      </Grid>
+
+      <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasFoosballLive}">
+        <Button Grid.Row="0" Content="✕ Close" HorizontalAlignment="Right" Margin="0,8,12,0"
+                FontSize="11" Padding="10,4" Command="{Binding CloseAnalysisCommand}"
+                ToolTip.Tip="Stops a running analysis" />
+        <ContentControl Grid.Row="1" Content="{Binding FoosballLive}" />
       </Grid>
 
     </Panel>

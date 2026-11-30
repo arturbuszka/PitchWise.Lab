@@ -21,7 +21,7 @@ files are present.
 | ReID, role | `prtreid-soccernet-baseline.onnx` | Appearance and role | [PRTReid weights](https://zenodo.org/records/10653453) | CC-BY-4.0 |
 | Calibration | `nbjw_kp.onnx`, `nbjw_lines.onnx` and their `.onnx.data` | Pitch homography | [NBJW weights](https://zenodo.org/records/12626395) | CC-BY-4.0 |
 | Jersey OCR | `mmocr_det.onnx`, `mmocr_rec.onnx`, `mmocr_charset.txt` | Shirt numbers | [PP-OCRv4](https://github.com/PaddlePaddle/PaddleOCR) | Apache-2.0 |
-| Foosball | `foosball-yolo11n-v4.onnx` | Ball and figures (foosball only, not in the release yet) | Trained here, see below | AGPL-3.0 (Ultralytics) |
+| Foosball | `foosball-yolo11n-v4.onnx` | Ball and figures (foosball only) | Trained here, see below | AGPL-3.0 (Ultralytics) |
 
 ### Foosball detector
 
@@ -33,8 +33,9 @@ output `[1, 6, 33600]`. Data and labelling rules: `tools/training/README.md`. Tr
 yolo export model=best-v4.pt format=onnx imgsz=1280 simplify=True   # opset 18
 ```
 
-Copy the result to `pretrained_models/foosball-yolo11n-v4.onnx`
-(sha256 `8cf57b968d1742388518dae448a4c3341bd6af08f81e480d9ff1525c952a311b`).
+`download.sh` fetches this export as `pretrained_models/foosball-yolo11n-v4.onnx`
+(sha256 `8cf57b968d1742388518dae448a4c3341bd6af08f81e480d9ff1525c952a311b`). A retrained model goes
+under a new name, with its own entry in `tools/models/models.sha256`.
 
 All files were converted to ONNX for this project; the weights are otherwise unchanged. The OCR files
 keep their `mmocr_` names because they replace MMOCR from the original baseline, whose export

@@ -6,6 +6,7 @@ using PitchWise.App.Core.Playback;
 using PitchWise.App.Core.Services;
 using PitchWise.App.Core.Tuning;
 using PitchWise.App.Core.Workspace;
+using PitchWise.Foosball;
 
 namespace PitchWise.App.Core.ViewModels;
 
@@ -21,6 +22,10 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
     private readonly Func<IFrameClock> _clockFactory;
     private readonly ITuningService _tuning;
     private readonly IFileDialogService _dialogs;
+    private readonly Func<FoosballSetup?> _foosballSetup;
+
+    /// <summary>A closed live analysis may still be finishing its frame; the next one waits for it, as both write the same folder.</summary>
+    private Task _lastFoosballRun = Task.CompletedTask;
 
     /// <param name="clockFactory">
     /// A factory, not a clock: each playback loop paces from its own last-frame timestamp, so
@@ -28,7 +33,8 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
     /// </param>
     public ShellViewModel(JobQueueViewModel queue, NewAnalysisViewModel newAnalysis,
         IWorkspaceStore store, IFrameSourceFactory frameSources, IUiDispatcher ui,
-        Func<IFrameClock> clockFactory, ITuningService tuning, IFileDialogService dialogs)
+        Func<IFrameClock> clockFactory, ITuningService tuning, IFileDialogService dialogs,
+        Func<FoosballSetup?> foosballSetup)
     {
         Queue = queue;
         NewAnalysis = newAnalysis;
@@ -38,6 +44,7 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
         _clockFactory = clockFactory;
         _tuning = tuning;
         _dialogs = dialogs;
+        _foosballSetup = foosballSetup;
 
         Queue.LoadExisting();
     }
@@ -55,6 +62,11 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(HasOpenFoosball), nameof(HasNothingOpen))]
     private FoosballPlayerViewModel? _foosball;
 
+    /// <summary>A foosball recording being analysed, with its live view.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFoosballLive), nameof(HasNothingOpen))]
+    private FoosballLiveViewModel? _foosballLive;
+
     [ObservableProperty] private string _statusMessage = "Ready";
 
     [ObservableProperty] private bool _isOpening;
@@ -63,7 +75,12 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
 
     public bool HasOpenFoosball => Foosball is not null;
 
-    public bool HasNothingOpen => Analysis is null && Foosball is null;
+    public bool HasFoosballLive => FoosballLive is not null;
+
+    public bool HasNothingOpen => Analysis is null && Foosball is null && FoosballLive is null;
+
+    /// <summary>Recordings the foosball picker offers.</summary>
+    public static IReadOnlyList<string> VideoPatterns { get; } = ["*.mp4", "*.MP4", "*.mov", "*.MOV", "*.avi", "*.mkv"];
 
     /// <summary>Loads a finished job's results and shows them.</summary>
     [RelayCommand]
@@ -100,14 +117,57 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>Opens a folder written by <c>foosball analyze</c>.</summary>
+    /// <summary>
+    /// Opens a foosball recording: its analysis when <c>film.foosball/</c> is finished, otherwise the
+    /// live view that makes one.
+    /// </summary>
     [RelayCommand]
     private async Task OpenFoosballAsync()
     {
         if (IsOpening) return;
-        var folder = await _dialogs.PickFolderAsync("Choose a foosball analysis folder");
-        if (folder is null) return;
+        var video = await _dialogs.PickFileAsync("Choose a foosball recording", VideoPatterns);
+        if (video is null) return;
 
+        var folder = AnalysisFolder.ForVideo(video);
+        if (File.Exists(Path.Combine(folder, AnalysisFolder.SessionFile)))
+            await OpenFoosballPlayerAsync(folder);
+        else
+            ShowFoosballLive(video, start: false);
+    }
+
+    /// <summary>Analyses the open recording again, e.g. after a config change.</summary>
+    [RelayCommand]
+    private void RecomputeFoosball()
+    {
+        if (Foosball is null) return;
+        ShowFoosballLive(Foosball.Video, start: true);
+    }
+
+    private void ShowFoosballLive(string video, bool start)
+    {
+        if (_foosballSetup() is not { } setup)
+        {
+            StatusMessage = "No configs/foosball: the App finds the foosball configs only in the repo it was built in";
+            return;
+        }
+        var calibration = AnalysisFolder.CalibrationForVideo(video);
+        if (!File.Exists(calibration))
+        {
+            StatusMessage = $"No calibration {calibration}; make it first: " +
+                            $"foosball calibrate \"{video}\" \"{calibration}\" x1,y1 x2,y2 x3,y3 x4,y4";
+            return;
+        }
+
+        CloseAll();
+        var live = new FoosballLiveViewModel(video, setup, _ui, _lastFoosballRun);
+        live.Finished += folder => _ = OpenFoosballPlayerAsync(folder);
+        FoosballLive = live;
+        StatusMessage = $"{live.Title}: analysis goes to {live.Folder}";
+        if (start) live.Start();
+    }
+
+    private async Task OpenFoosballPlayerAsync(string folder)
+    {
         IsOpening = true;
         StatusMessage = $"Opening {folder}…";
         try
@@ -141,6 +201,12 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
         Analysis = null;
         Foosball?.Dispose();
         Foosball = null;
+        if (FoosballLive is { } live)
+        {
+            live.Dispose();
+            _lastFoosballRun = live.Running ?? _lastFoosballRun;
+            FoosballLive = null;
+        }
     }
 
     public void Dispose() => CloseAll();

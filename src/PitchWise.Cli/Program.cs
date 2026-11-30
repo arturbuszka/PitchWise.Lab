@@ -93,8 +93,8 @@ return args switch
     ["foosball", "track", var input, var output] =>
         FoosballCommands.Track(input, output, foosballCalib, foosballTable, foosballEngine, foosballTracker,
             foosballDetector, foosballStride, foosballMaxFrames),
-    ["foosball", "analyze", var input, var outDir] =>
-        FoosballCommands.Analyze(input, outDir, foosballCalib, foosballTable, foosballEngine, foosballTracker,
+    ["foosball", "analyze", var input, .. var outDir] when outDir.Length <= 1 =>
+        FoosballCommands.Analyze(input, outDir.FirstOrDefault(), foosballCalib, foosballTable, foosballEngine, foosballTracker,
             foosballDetector, foosballStride, foosballMaxFrames),
     ["foosball", "calibrate", var video, var calib, var c1, var c2, var c3, var c4] =>
         FoosballCommands.Calibrate(video, calib, foosballTable, [c1, c2, c3, c4]),
@@ -121,7 +121,8 @@ int Usage()
           foosball track <in.mp4> <out.mp4> --calib <json>   ball path and rods on a recording, prints % measured/predicted/lost
                                                                         (--table, --engine, --tracker, --detector <json>,
                                                                          --stride <n>, --max-frames <n>)
-          foosball analyze <in.mp4> <out_dir> --calib <json>   as track, into out_dir: world_state.jsonl + render.mp4
+          foosball analyze <in.mp4> [out_dir] [--calib <json>]   as track, into out_dir (default in.foosball/, calibration
+                                                                        in.calib.json): world_state.jsonl + render.mp4 + session.json
           foosball calibrate <video> <calib.json> x1,y1 x2,y2 x3,y3 x4,y4   table homography from playfield corners
                                                                         (0,0),(L,0),(L,W),(0,W); writes calib.jpg preview (--table <json>)
         """);

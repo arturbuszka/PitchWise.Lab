@@ -40,6 +40,9 @@ public sealed partial class FoosballPlayerViewModel : ViewModelBase, IDisposable
 
     public string Title { get; }
 
+    /// <summary>The analysed recording, for analysing it again.</summary>
+    public string Video => _renderer.Session.VideoPath;
+
     public int FrameCount { get; }
 
     /// <summary>Slow rates first: 240 fps is more than a laptop decodes, so 1× plays slower than real time.</summary>
