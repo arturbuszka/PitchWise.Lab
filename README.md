@@ -28,11 +28,11 @@ Quickstart, with the .NET 10 SDK:
 ```bash
 tools/models/download.sh          # all models, the foosball detector included, into pretrained_models/
 
-# once per camera position: the playfield corners in pixels of the first frame
+# the app asks for the playfield corners once per camera position, then analyses
+tools/run-app.sh                  # Open foosball…, pick game.mp4: click the 4 corners, then watch the analysis run
+# or from the command line:
 dotnet run --project src/PitchWise.Cli -c Release -- foosball calibrate game.mp4 game.calib.json x1,y1 x2,y2 x3,y3 x4,y4
-# analyse into game.foosball/, or open the video in the app (Open foosball…) and watch it run
-dotnet run --project src/PitchWise.Cli -c Release -- foosball analyze game.mp4
-tools/run-app.sh                  # the desktop app, with the CUDA libraries on the path
+dotnet run --project src/PitchWise.Cli -c Release -- foosball analyze game.mp4  # into game.foosball/
 ```
 
 The corner order, the options and the output files are in [docs/foosball/running.md](docs/foosball/running.md).
@@ -99,7 +99,8 @@ dotnet run --project src/PitchWise.App      # or tools/run-app.sh, for the GPU
 ```
 
 **Foosball:** **Open foosball…** takes a recording. It opens the player from the screenshot above, or
-runs the analysis first if there isn't one yet. See [docs/foosball/running.md](docs/foosball/running.md).
+runs the analysis first if there isn't one yet, after asking for the playfield corners if the
+recording has no calibration. See [docs/foosball/running.md](docs/foosball/running.md).
 
 **Football:** queue a video, watch it run, then browse the result. Pick a source, queue it, and open
 the job once it finishes:

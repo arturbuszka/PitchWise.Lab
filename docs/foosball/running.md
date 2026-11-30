@@ -19,14 +19,44 @@ Detection is about 10 times faster on an NVIDIA GPU. For the CUDA libraries, see
 
 ## 1. Calibrate the table
 
-Calibration maps pixels to millimetres on the playfield, from the four corners of the playfield in the
-first frame of the video. Get the frame, for example with `ffmpeg -i game.mp4 -frames:v 1 first.png`,
-then read the corner pixels in any image viewer. The order is:
+Calibration maps pixels to millimetres on the playfield, from the four corners of the playfield. It is
+saved next to the video as `game.calib.json` (the video name with `.calib.json`), where both the app
+and the `analyze` command look for it.
 
-1. `(0,0)`: the corner at the start of the table's length
-2. `(L,0)`: along the length from the first corner
+The **Left** end of the table, x = 0 in every output, is the yellow team's goal. Which side of the
+frame it is on depends on how the camera was set up.
+
+### In the app
+
+Open the recording with **Open foosball…**. If it has no calibration, the app shows a frame of it and
+asks for the corners, where the mat meets the wall:
+
+1. two corners at the yellow (L) goal, in either order
+2. two corners at the red (R) goal, in either order
+
+While you calibrate, a loupe takes the place of the job list on the left (the **Loupe** box switches it
+off). It magnifies the frame under the pointer, and after a click the corner you placed. The arrow keys
+move that corner by one pixel (with Shift, by five), and once all four are placed a click moves the
+nearest one. When the
+corners make a table, the app draws the playfield outline and the rod lines in green. Check that they
+fall on the table, then click **Save and analyse**.
+
+If another recording in the same folder has a calibration, a **Use …** button loads its corners. That
+calibration is still right as long as the camera hasn't moved since, and the green lines show at once
+whether it moved. **Calibrate** above the player or the live view clicks the corners again.
+
+### From the command line
+
+Get a frame, for example with `ffmpeg -i game.mp4 -frames:v 1 first.png`, then read the corner pixels
+in any image viewer. The order is:
+
+1. `(0,0)`: a corner at the yellow (L) goal
+2. `(L,0)`: the corner at the red (R) goal on the same long side
 3. `(L,W)`: diagonally opposite the first corner
-4. `(0,W)`: across the width from the first corner
+4. `(0,W)`: the other corner at the yellow goal
+
+Go round so that the turn from the first to the third corner is clockwise on screen, as the app does.
+Otherwise the table comes out mirrored across its width.
 
 ```bash
 dotnet run --project src/PitchWise.Cli -c Release -- \
@@ -34,11 +64,7 @@ dotnet run --project src/PitchWise.Cli -c Release -- \
 ```
 
 It also writes `calib.jpg` next to the calibration file, which draws the table model onto the frame.
-Check that the lines fall on the playfield before you go on. Keep the name `game.calib.json` (the video name with
-`.calib.json`), because both the `analyze` command and the app look for it there.
-
-A calibration holds for as long as the camera stays put, so one is enough for every recording taken
-from that position. Copy it under each video's name.
+Check that the lines fall on the playfield before you go on.
 
 ## 2. Analyse
 
@@ -50,7 +76,9 @@ dotnet run --project src/PitchWise.Cli -c Release -- foosball analyze game.mp4
 
 or in the desktop app: start it with `tools/run-app.sh` (this puts the CUDA libraries on the path),
 click **Open foosball…** and choose the recording. If the recording has no analysis yet, the app runs
-one and shows it as it goes, then opens the player. If it does, the player opens straight away, and
+one, after the calibration if there isn't one, and shows it as it goes, then opens the player.
+**Stop** ends a run early. Before **Analyse**, `first … s` limits a run to the start of the recording,
+for a quick check. If it does, the player opens straight away, and
 **Recompute** runs the analysis again, for example after a config change.
 
 The analysis goes to a folder next to the video, `game.foosball/`:

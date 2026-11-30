@@ -3,6 +3,7 @@ using PitchWise.App.Core.Foosball;
 using PitchWise.App.Core.Services;
 using PitchWise.App.Core.ViewModels;
 using PitchWise.Foosball;
+using PitchWise.Foosball.Vision.Calibration;
 using PitchWise.Foosball.Vision.Detection;
 
 namespace PitchWise.App.Core.Tests;
@@ -87,6 +88,60 @@ public sealed class FoosballLiveTests : IDisposable
         Assert.False(vm.IsRunning);
         Assert.False(File.Exists(Path.Combine(vm.Folder, AnalysisFolder.SessionFile)));
         Assert.StartsWith("Stopped", vm.StatusText);
+    }
+
+    [Fact]
+    public void ClickedCornersAreSavedAsACalibrationTheAnalysisCanUse()
+    {
+        File.Delete(AnalysisFolder.CalibrationForVideo(_video));
+        using var vm = FoosballCalibrationViewModel.Open(_video, Setup());
+        var drawn = 0;
+        string? saved = null;
+        vm.FrameReady += image => { Assert.Equal(new Size(800, 600), image.Size()); drawn++; };
+        vm.Saved += path => saved = path;
+        Assert.False(vm.HasPrevious);
+
+        // Left goal on the left of the frame, clicked in a muddled order
+        vm.Click(100, 450); vm.Click(100, 100); vm.Click(700, 100);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        vm.Click(705, 452);
+        vm.Click(702, 449); // a fifth click moves the nearest corner
+        vm.Nudge(-2, 1);
+        Assert.True(vm.SaveCommand.CanExecute(null));
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal(AnalysisFolder.CalibrationForVideo(_video), saved);
+        Assert.Equal(6, drawn);
+        var calibration = TableCalibration.Load(saved!, new Size(800, 600), TableModel.Load(Path.Combine(_configs, "table.json")));
+        Assert.Equal(new Point2f(700, 450), calibration.Corners[2]);
+        var leftGoal = calibration.ToTable(new Point2d(100, 275));
+        Assert.Equal(0, leftGoal.X, 1e-6);
+    }
+
+    [Fact]
+    public void CornersThatMakeNoTableCannotBeSaved()
+    {
+        using var vm = FoosballCalibrationViewModel.Open(_video, Setup());
+        vm.ResetCommand.Execute(null);
+
+        vm.Click(100, 100); vm.Click(700, 450); vm.Click(100, 450); vm.Click(700, 100); // the ends crossed over
+
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.StartsWith("These corners", vm.Prompt);
+    }
+
+    [Fact]
+    public void AnotherRecordingsCalibrationIsOfferedAndLoaded()
+    {
+        File.Move(AnalysisFolder.CalibrationForVideo(_video), Path.Combine(_dir, "earlier.calib.json"));
+        using var vm = FoosballCalibrationViewModel.Open(_video, Setup());
+        Assert.Empty(vm.Clicks);
+        Assert.Equal("Use earlier.calib.json", vm.PreviousText);
+
+        vm.UsePreviousCommand.Execute(null);
+
+        Assert.Equal(4, vm.Clicks.Count);
+        Assert.True(vm.SaveCommand.CanExecute(null));
     }
 
     private FoosballSetup Setup(int delayMs = 0) => new(_configs, _dir, () => new MovingBall(delayMs));

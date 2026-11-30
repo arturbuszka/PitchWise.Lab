@@ -187,7 +187,8 @@ Do tego czasu dane zbieramy na stole testowym.
   - Gotowe, gdy: plik odtwarza się przez `WorldStateReplay`.
 - [ ] **3.9 Podgląd w PitchWise.App**
   - Cel: oglądać wynik śledzenia w aplikacji, a nie tylko w pliku wideo.
-  - Zakres: wybór nagrania piłkarzyków i kalibracji. Obraz z piłką, śladem, drążkami i figurkami, obok stół
+  - Zakres: wybór nagrania piłkarzyków; brak kalibracji → klikanie 4 rogów na klatce (2 przy żółtej bramce,
+    2 przy czerwonej, lupa, strzałki, podgląd obrysu i drążków), brak analizy → liczenie z podglądem na żywo. Obraz z piłką, śladem, drążkami i figurkami, obok stół
     z góry w metrach. Pauza, przewijanie, włączanie warstw. App korzysta z `Foosball.Vision`, nie odwrotnie.
   - Gotowe, gdy: film 5 odtwarza się w App z nakładką.
 

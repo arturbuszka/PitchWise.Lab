@@ -60,6 +60,21 @@ public sealed class FrameView : Control
         }
     }
 
+    /// <summary>The image pixel under a point of this control, or null outside the letterboxed frame.</summary>
+    public Point? ToImage(Point point)
+    {
+        lock (_gate)
+        {
+            if (_bitmap is null) return null;
+            double w = _bitmap.PixelSize.Width, h = _bitmap.PixelSize.Height;
+            var scale = Math.Min(Bounds.Width / w, Bounds.Height / h);
+            var origin = new Point((Bounds.Width - w * scale) / 2, (Bounds.Height - h * scale) / 2);
+            var x = (point.X - origin.X) / scale;
+            var y = (point.Y - origin.Y) / scale;
+            return x >= 0 && y >= 0 && x < w && y < h ? new Point(x, y) : null;
+        }
+    }
+
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);

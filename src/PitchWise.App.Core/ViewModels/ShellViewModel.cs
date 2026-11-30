@@ -75,9 +75,34 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
 
     public bool HasOpenFoosball => Foosball is not null;
 
+    /// <summary>A foosball recording whose playfield corners are being clicked.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFoosballCalibration), nameof(HasNothingOpen), nameof(ShowLoupe), nameof(ShowQueue))]
+    private FoosballCalibrationViewModel? _foosballCalibration;
+
+    /// <summary>The left column shows the calibration's loupe while there is one and it is switched on, else the job list.</summary>
+    public bool ShowLoupe => FoosballCalibration is { ShowLoupe: true };
+
+    public bool ShowQueue => !ShowLoupe;
+
+    partial void OnFoosballCalibrationChanged(FoosballCalibrationViewModel? oldValue, FoosballCalibrationViewModel? newValue)
+    {
+        if (oldValue is not null) oldValue.PropertyChanged -= OnCalibrationPropertyChanged;
+        if (newValue is not null) newValue.PropertyChanged += OnCalibrationPropertyChanged;
+    }
+
+    private void OnCalibrationPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(FoosballCalibrationViewModel.ShowLoupe)) return;
+        OnPropertyChanged(nameof(ShowLoupe));
+        OnPropertyChanged(nameof(ShowQueue));
+    }
+
     public bool HasFoosballLive => FoosballLive is not null;
 
-    public bool HasNothingOpen => Analysis is null && Foosball is null && FoosballLive is null;
+    public bool HasFoosballCalibration => FoosballCalibration is not null;
+
+    public bool HasNothingOpen => Analysis is null && Foosball is null && FoosballLive is null && FoosballCalibration is null;
 
     /// <summary>Recordings the foosball picker offers.</summary>
     public static IReadOnlyList<string> VideoPatterns { get; } = ["*.mp4", "*.MP4", "*.mov", "*.MOV", "*.avi", "*.mkv"];
@@ -131,8 +156,44 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
         var folder = AnalysisFolder.ForVideo(video);
         if (File.Exists(Path.Combine(folder, AnalysisFolder.SessionFile)))
             await OpenFoosballPlayerAsync(folder);
+        else if (File.Exists(AnalysisFolder.CalibrationForVideo(video)))
+            ShowFoosballLive(video, start: true);
         else
-            ShowFoosballLive(video, start: false);
+            await ShowFoosballCalibrationAsync(video);
+    }
+
+    /// <summary>Clicks the corners again for the recording being analysed, e.g. after the camera moved.</summary>
+    [RelayCommand]
+    private async Task CalibrateFoosballAsync()
+    {
+        var video = FoosballLive?.Video ?? Foosball?.Video;
+        if (video is not null) await ShowFoosballCalibrationAsync(video);
+    }
+
+    private async Task ShowFoosballCalibrationAsync(string video)
+    {
+        if (_foosballSetup() is not { } setup)
+        {
+            StatusMessage = "No configs/foosball: the App finds the foosball configs only in the repo it was built in";
+            return;
+        }
+        IsOpening = true;
+        try
+        {
+            var calibration = await Task.Run(() => FoosballCalibrationViewModel.Open(video, setup));
+            CloseAll();
+            calibration.Saved += _ => ShowFoosballLive(video, start: true);
+            FoosballCalibration = calibration;
+            StatusMessage = $"{calibration.Title}: no analysis without the playfield corners; they go to {calibration.CalibrationPath}";
+        }
+        catch (Exception e)
+        {
+            StatusMessage = $"Could not open {video}: {e.Message}";
+        }
+        finally
+        {
+            IsOpening = false;
+        }
     }
 
     /// <summary>Analyses the open recording again, e.g. after a config change.</summary>
@@ -150,14 +211,6 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
             StatusMessage = "No configs/foosball: the App finds the foosball configs only in the repo it was built in";
             return;
         }
-        var calibration = AnalysisFolder.CalibrationForVideo(video);
-        if (!File.Exists(calibration))
-        {
-            StatusMessage = $"No calibration {calibration}; make it first: " +
-                            $"foosball calibrate \"{video}\" \"{calibration}\" x1,y1 x2,y2 x3,y3 x4,y4";
-            return;
-        }
-
         CloseAll();
         var live = new FoosballLiveViewModel(video, setup, _ui, _lastFoosballRun);
         live.Finished += folder => _ = OpenFoosballPlayerAsync(folder);
@@ -201,6 +254,8 @@ public sealed partial class ShellViewModel : ViewModelBase, IDisposable
         Analysis = null;
         Foosball?.Dispose();
         Foosball = null;
+        FoosballCalibration?.Dispose();
+        FoosballCalibration = null;
         if (FoosballLive is { } live)
         {
             live.Dispose();

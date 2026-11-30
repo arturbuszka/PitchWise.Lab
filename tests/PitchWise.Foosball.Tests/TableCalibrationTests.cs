@@ -90,6 +90,39 @@ public class TableCalibrationTests
         }
     }
 
+    [Fact]
+    public void ClickedCornersGetTheHandMadeOrderWhateverTheClickOrder()
+    {
+        // film 5 as calibrated by hand: Left (yellow) goal on the right of the frame
+        Point2f[] film5 = [new(1770.3f, 976.5f), new(254.2f, 966.6f), new(255.7f, 93.9f), new(1757.8f, 95.3f)];
+        Point2f leftA = film5[0], leftB = film5[3], rightA = film5[1], rightB = film5[2];
+
+        Assert.Equal(film5, TableCalibration.OrderCorners(leftA, leftB, rightA, rightB));
+        Assert.Equal(film5, TableCalibration.OrderCorners(leftB, leftA, rightA, rightB));
+        Assert.Equal(film5, TableCalibration.OrderCorners(leftB, leftA, rightB, rightA));
+        Assert.Equal(film5, TableCalibration.OrderCorners(leftA, leftB, rightB, rightA));
+    }
+
+    [Fact]
+    public void ClickedCornersOnATableTurnedRoundKeepTheHandedness()
+    {
+        // the same table seen with the Left goal on the left of the frame: rotated 180°
+        Point2f Turn(Point2f p) => new(1920 - p.X, 1080 - p.Y);
+        Point2f[] film5 = [new(1770.3f, 976.5f), new(254.2f, 966.6f), new(255.7f, 93.9f), new(1757.8f, 95.3f)];
+        var turned = film5.Select(Turn).ToArray();
+
+        Assert.Equal(turned, TableCalibration.OrderCorners(turned[3], turned[0], turned[2], turned[1]));
+    }
+
+    [Fact]
+    public void PlausibleOnlyForAConvexQuadrilateral()
+    {
+        Assert.True(TableCalibration.IsPlausible(Trapezoid));
+        Assert.False(TableCalibration.IsPlausible([Trapezoid[0], Trapezoid[2], Trapezoid[1], Trapezoid[3]])); // crossed
+        Assert.False(TableCalibration.IsPlausible([Trapezoid[0], Trapezoid[0], Trapezoid[1], Trapezoid[2]])); // double click
+        Assert.False(TableCalibration.IsPlausible(Trapezoid[..3]));
+    }
+
     private static double Distance(Point2d a, Point2d b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
     private static Point2d DiagonalCrossing(Point2f[] c)

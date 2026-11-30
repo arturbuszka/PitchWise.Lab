@@ -53,6 +53,46 @@ public sealed class TableCalibration
         return new TableCalibration((Point2f[])corners.Clone(), imageSize, table);
     }
 
+    /// <summary>
+    /// Puts four clicked corners into the order <see cref="FromCorners"/> takes, for someone who knows
+    /// which goal is which but not the corner convention: two corners at the Left goal, two at the Right,
+    /// each pair in any order.
+    /// </summary>
+    /// <remarks>
+    /// The Left end is x = 0. Of the two ways to lay y across, the one with the same handedness as the
+    /// calibrations made by hand is taken (going (0,0) → (L,0) → (L,W) turns clockwise on screen), so
+    /// figure positions are not mirrored between recordings.
+    /// </remarks>
+    public static Point2f[] OrderCorners(Point2f left1, Point2f left2, Point2f right1, Point2f right2)
+    {
+        var (origin, across) = (left1, left2);
+        var along = Distance(origin, right1) <= Distance(origin, right2) ? right1 : right2;
+        if (Cross(along - origin, across - origin) < 0)
+        {
+            (origin, across) = (across, origin);
+            along = along == right1 ? right2 : right1;
+        }
+        var far = along == right1 ? right2 : right1;
+        return [origin, along, far, across];
+    }
+
+    private static double Distance(Point2f a, Point2f b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+    private static double Cross(Point2f a, Point2f b) => (double)a.X * b.Y - (double)a.Y * b.X;
+
+    /// <summary>
+    /// Whether four corners in <see cref="FromCorners"/> order make a convex quadrilateral, i.e. a
+    /// playfield seen from above rather than a mis-click.
+    /// </summary>
+    public static bool IsPlausible(IReadOnlyList<Point2f> corners)
+    {
+        if (corners.Count != 4) return false;
+        var signs = Enumerable.Range(0, 4)
+            .Select(i => Math.Sign(Cross(corners[(i + 1) % 4] - corners[i], corners[(i + 2) % 4] - corners[(i + 1) % 4])))
+            .ToList();
+        return signs.All(s => s != 0 && s == signs[0]);
+    }
+
     /// <summary>Pixel → table metres (x along the length, y across).</summary>
     public Point2d ToTable(Point2d pixel) => Apply(_toTable, pixel);
 

@@ -14,7 +14,10 @@
   <Grid ColumnDefinitions="360,Auto,*" RowDefinitions="*,Auto">
 
     <!-- job queue -->
-    <views:JobQueueView Grid.Row="0" Grid.Column="0" DataContext="{Binding Queue}" />
+    <Panel Grid.Row="0" Grid.Column="0">
+      <views:JobQueueView DataContext="{Binding Queue}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowQueue}" />
+      <views:FoosballLoupeView DataContext="{Binding FoosballCalibration}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowLoupe}" />
+    </Panel>
 
     <GridSplitter Grid.Row="0" Grid.Column="1" Width="4" Background="Transparent"
                   ResizeDirection="Columns" />
@@ -39,6 +42,8 @@
 
       <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasOpenFoosball}">
         <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Margin="0,8,12,0">
+          <Button Content="⌖ Calibrate" FontSize="11" Padding="10,4" Command="{Binding CalibrateFoosballCommand}"
+                  ToolTip.Tip="Click the playfield corners again, then analyse" />
           <Button Content="↻ Recompute" FontSize="11" Padding="10,4" Command="{Binding RecomputeFoosballCommand}"
                   ToolTip.Tip="Analyse the recording again with the current configs" />
           <Button Content="✕ Close" FontSize="11" Padding="10,4" Command="{Binding CloseAnalysisCommand}" />
@@ -47,10 +52,19 @@
       </Grid>
 
       <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasFoosballLive}">
-        <Button Grid.Row="0" Content="✕ Close" HorizontalAlignment="Right" Margin="0,8,12,0"
-                FontSize="11" Padding="10,4" Command="{Binding CloseAnalysisCommand}"
-                ToolTip.Tip="Stops a running analysis" />
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Margin="0,8,12,0">
+          <Button Content="⌖ Calibrate" FontSize="11" Padding="10,4" Command="{Binding CalibrateFoosballCommand}"
+                  ToolTip.Tip="Click the playfield corners again; stops a running analysis" />
+          <Button Content="✕ Close" FontSize="11" Padding="10,4" Command="{Binding CloseAnalysisCommand}"
+                  ToolTip.Tip="Stops a running analysis" />
+        </StackPanel>
         <ContentControl Grid.Row="1" Content="{Binding FoosballLive}" />
+      </Grid>
+
+      <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasFoosballCalibration}">
+        <Button Grid.Row="0" Content="✕ Close" HorizontalAlignment="Right" Margin="0,8,12,0"
+                FontSize="11" Padding="10,4" Command="{Binding CloseAnalysisCommand}" />
+        <ContentControl Grid.Row="1" Content="{Binding FoosballCalibration}" />
       </Grid>
 
     </Panel>
