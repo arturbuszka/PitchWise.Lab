@@ -21,6 +21,27 @@ files are present.
 | ReID, role | `prtreid-soccernet-baseline.onnx` | Appearance and role | [PRTReid weights](https://zenodo.org/records/10653453) | CC-BY-4.0 |
 | Calibration | `nbjw_kp.onnx`, `nbjw_lines.onnx` and their `.onnx.data` | Pitch homography | [NBJW weights](https://zenodo.org/records/12626395) | CC-BY-4.0 |
 | Jersey OCR | `mmocr_det.onnx`, `mmocr_rec.onnx`, `mmocr_charset.txt` | Shirt numbers | [PP-OCRv4](https://github.com/PaddlePaddle/PaddleOCR) | Apache-2.0 |
+| Foosball | `foosball-yolo11n-v4-736.onnx` | Ball and figures (foosball only) | Trained here, see below | AGPL-3.0 (Ultralytics) |
+
+### Foosball detector
+
+YOLO11n fine-tuned on our own frames ([`smartfoosball` on Roboflow Universe](https://universe.roboflow.com/arturs-workspace-7c7md/smartfoosball)): classes `0 ball`, `1 figure`, input `[1, 3, 736, 1280]`,
+output `[1, 6, 19320]`. Data and labelling rules: `tools/training/README.md`. Trained in Colab
+(`imgsz=1280, epochs=100, batch=16`), then exported with:
+
+```bash
+yolo export model=best-v4.pt format=onnx imgsz=736,1280 simplify=True   # opset 18
+```
+
+The input is 1280×736 rather than the square 1280 of training: a 16:9 recording is scaled by 2/3
+either way, so only the grey padding shrinks (8 px above and below instead of 280), and the network has
+43% fewer pixels to process. 736 is 720 rounded up to the largest stride, 32. The detector reads the
+input size from the model, so another export needs no config change.
+
+`download.sh` fetches this export as `pretrained_models/foosball-yolo11n-v4-736.onnx`
+(sha256 `44f6955dee3590f1784645dbe83a61e18ea47ea5b27b90c4d9023a3d42dc712d`). The square export
+`foosball-yolo11n-v4.onnx` stays in the release for older checkouts. A retrained model goes
+under a new name, with its own entry in `tools/models/models.sha256`.
 
 All files were converted to ONNX for this project; the weights are otherwise unchanged. The OCR files
 keep their `mmocr_` names because they replace MMOCR from the original baseline, whose export

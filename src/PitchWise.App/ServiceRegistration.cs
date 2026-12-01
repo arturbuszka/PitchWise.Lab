@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PitchWise.App.Core.Analysis;
+using PitchWise.App.Core.Foosball;
 using PitchWise.App.Core.Playback;
 using PitchWise.App.Core.Services;
 using PitchWise.App.Core.Tuning;
@@ -36,6 +37,7 @@ internal static class ServiceRegistration
         // shell would be shared by every analysis opened in the session
         .AddSingleton<Func<IFrameClock>>(_ => () => new FrameClock())
         .AddSingleton<ITuningService, TuningService>()
+        .AddSingleton<Func<FoosballSetup?>>(_ => FoosballSetup.FromRepo)
         .AddSingleton<JobQueueViewModel>()
         .AddSingleton<NewAnalysisViewModel>()
         .AddSingleton<ShellViewModel>()

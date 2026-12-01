@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:PitchWise.App.Core.ViewModels"
+             xmlns:controls="using:PitchWise.App.Controls"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="760"
+             x:Class="PitchWise.App.Views.FoosballLiveView"
+             x:DataType="vm:FoosballLiveViewModel">
+
+  <Grid RowDefinitions="Auto,*,Auto,Auto">
+
+    <TextBlock Grid.Row="0" Text="{Binding Title}" Margin="16,8,16,4" FontSize="14" FontWeight="SemiBold" />
+
+    <!-- the newest analysed frame with its overlay -->
+    <Border Grid.Row="1" Background="Black">
+      <controls:FrameView x:Name="Frame" />
+    </Border>
+
+    <ProgressBar Grid.Row="2" Minimum="0" Maximum="1" Value="{Binding Progress}" Margin="16,10,16,0" />
+
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*" Margin="16,8,16,14">
+
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button Content="▶ Analyse" Command="{Binding StartCommand}" />
+        <Button Content="■ Stop" Command="{Binding StopCommand}" />
+        <TextBlock Text="first" VerticalAlignment="Center" Margin="10,0,0,0" />
+        <NumericUpDown Value="{Binding FirstSeconds}" Minimum="0" Increment="10" FormatString="0"
+                       MinWidth="110" IsEnabled="{Binding IsIdle}"
+                       ToolTip.Tip="Analyse only the first N seconds; 0 analyses the whole recording" />
+        <TextBlock Text="s (0 = all)" VerticalAlignment="Center" />
+        <CheckBox Content="Write render.mp4" IsChecked="{Binding WriteRender}" IsEnabled="{Binding IsIdle}" Margin="10,0,0,0"
+                  ToolTip.Tip="The recording with the overlay, for watching outside the app; the player here does not need it, and it slows the analysis" />
+      </StackPanel>
+
+      <Border Grid.Column="1" Width="1" Background="#333" Margin="14,4" />
+
+      <TextBlock Grid.Column="2" Text="{Binding StatusText}" VerticalAlignment="Center"
+                 FontSize="12" Foreground="#999" FontFamily="Consolas,monospace" />
+
+    </Grid>
+
+  </Grid>
+
+</UserControl>

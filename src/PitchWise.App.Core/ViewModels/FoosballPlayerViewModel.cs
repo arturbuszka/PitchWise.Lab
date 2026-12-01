@@ -1,0 +1,132 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using PitchWise.App.Core.Foosball;
+using PitchWise.App.Core.Playback;
+using PitchWise.App.Core.Services;
+
+namespace PitchWise.App.Core.ViewModels;
+
+/// <summary>An opened foosball analysis: recording with overlay, transport controls and layer toggles.</summary>
+public sealed partial class FoosballPlayerViewModel : ViewModelBase, IDisposable
+{
+    private readonly FoosballFrameRenderer _renderer;
+    private readonly PlaybackLoop _loop;
+    private readonly IUiDispatcher _ui;
+
+    /// <summary>Guards the scrub bar from seeking to the frame the loop just reported.</summary>
+    private bool _updatingFromLoop;
+
+    /// <param name="renderer">Owned from here on: disposed with the view-model.</param>
+    public FoosballPlayerViewModel(FoosballFrameRenderer renderer, string title, IUiDispatcher ui, IFrameClock clock)
+    {
+        _renderer = renderer;
+        _ui = ui;
+        Title = title;
+        FrameCount = renderer.FrameCount;
+        _loop = new PlaybackLoop(renderer, clock, frame =>
+        {
+            FrameReady?.Invoke(frame);
+            _ui.Post(() =>
+            {
+                _updatingFromLoop = true;
+                CurrentFrame = frame.Index;
+                _updatingFromLoop = false;
+            });
+        });
+    }
+
+    /// <summary>Raised on the playback thread; the handler must copy the pixels out before returning.</summary>
+    public event Action<RenderedFrame>? FrameReady;
+
+    public string Title { get; }
+
+    /// <summary>The analysed recording, for analysing it again.</summary>
+    public string Video => _renderer.Session.VideoPath;
+
+    public int FrameCount { get; }
+
+    /// <summary>Slow rates first: 240 fps is more than a laptop decodes, so 1× plays slower than real time.</summary>
+    public IReadOnlyList<double> Rates { get; } = [0.1, 0.25, 0.5, 1];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PositionText))]
+    private int _currentFrame;
+
+    [ObservableProperty] private bool _isPlaying;
+
+    [ObservableProperty] private double _rate = 0.25;
+
+    [ObservableProperty] private bool _showBall = true;
+    [ObservableProperty] private bool _showTrail = true;
+    [ObservableProperty] private bool _showFigures = true;
+    [ObservableProperty] private bool _showTable = true;
+    [ObservableProperty] private bool _showMiniTable = true;
+
+    /// <summary>Match time from the recording, not frame / fps: phone video does not keep even spacing.</summary>
+    public string PositionText
+    {
+        get
+        {
+            var observations = _renderer.Session.Observations;
+            var seconds = CurrentFrame < observations.Count ? observations[CurrentFrame].TimestampSeconds : 0;
+            return $"{TimeSpan.FromSeconds(seconds):mm\\:ss\\.fff}  ·  frame {CurrentFrame + 1}/{FrameCount}";
+        }
+    }
+
+    public void ShowFirstFrame()
+    {
+        _loop.SetRate(Rate);
+        _loop.SeekTo(0);
+    }
+
+    partial void OnCurrentFrameChanged(int value)
+    {
+        if (!_updatingFromLoop) _loop.SeekTo(value);
+    }
+
+    partial void OnRateChanged(double value) => _loop.SetRate(value);
+
+    partial void OnShowBallChanged(bool value) => ApplyOverlay();
+    partial void OnShowTrailChanged(bool value) => ApplyOverlay();
+    partial void OnShowFiguresChanged(bool value) => ApplyOverlay();
+    partial void OnShowTableChanged(bool value) => ApplyOverlay();
+    partial void OnShowMiniTableChanged(bool value) => ApplyOverlay();
+
+    private void ApplyOverlay()
+    {
+        _renderer.Options = new FoosballOverlayOptions(ShowBall, ShowTrail, ShowFigures, ShowTable, ShowMiniTable);
+        _loop.Redraw();
+    }
+
+    [RelayCommand]
+    private void TogglePlay()
+    {
+        if (_loop.IsPlaying)
+        {
+            _loop.Pause();
+            IsPlaying = false;
+            return;
+        }
+        if (CurrentFrame >= FrameCount - 1) _loop.SeekTo(0);
+        _loop.Play();
+        IsPlaying = true;
+    }
+
+    [RelayCommand]
+    private void StepBack() => Step(-1);
+
+    [RelayCommand]
+    private void StepForward() => Step(1);
+
+    private void Step(int delta)
+    {
+        _loop.Step(delta);
+        IsPlaying = false;
+    }
+
+    public void Dispose()
+    {
+        _loop.Dispose();
+        _renderer.Dispose();
+    }
+}

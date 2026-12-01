@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:PitchWise.App.Core.ViewModels"
+             xmlns:controls="using:PitchWise.App.Controls"
+             mc:Ignorable="d" d:DesignWidth="360" d:DesignHeight="600"
+             x:Class="PitchWise.App.Views.FoosballLoupeView"
+             x:DataType="vm:FoosballCalibrationViewModel">
+
+  <!-- the calibration's loupe, in the job list's place on the left -->
+  <StackPanel Margin="16" Spacing="8">
+    <TextBlock Text="Loupe" FontSize="14" FontWeight="SemiBold" />
+    <Border Background="Black" Width="320" Height="320" HorizontalAlignment="Left">
+      <controls:FrameView x:Name="Loupe" />
+    </Border>
+    <TextBlock Text="{Binding LoupeText}" FontSize="12" Foreground="#999" TextWrapping="Wrap"
+               FontFamily="Consolas,monospace" />
+    <TextBlock FontSize="12" Foreground="#777" TextWrapping="Wrap"
+               Text="Aim where the mat meets the wall. Yellow crosses are the L corners, red the R ones, white the pointer. Arrow keys move the last corner by a pixel, Shift+arrow by five." />
+  </StackPanel>
+
+</UserControl>

@@ -1,0 +1,68 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:PitchWise.App.Core.ViewModels"
+             xmlns:controls="using:PitchWise.App.Controls"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="760"
+             x:Class="PitchWise.App.Views.FoosballPlayerView"
+             x:DataType="vm:FoosballPlayerViewModel">
+
+  <Grid RowDefinitions="Auto,*,Auto,Auto">
+
+    <TextBlock Grid.Row="0" Text="{Binding Title}" Margin="16,8,16,4" FontSize="14" FontWeight="SemiBold" />
+
+    <!-- the frame; the mini table is drawn into its corner by the overlay -->
+    <Border Grid.Row="1" Background="Black">
+      <controls:FrameView x:Name="Frame" />
+    </Border>
+
+    <!-- scrub bar -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="16,10,16,0">
+      <Slider Grid.Column="0" Minimum="0" Maximum="{Binding FrameCount}"
+              Value="{Binding CurrentFrame}" TickFrequency="1" IsSnapToTickEnabled="True" />
+      <TextBlock Grid.Column="1" Text="{Binding PositionText}" VerticalAlignment="Center"
+                 Margin="12,0,0,0" FontSize="12" Foreground="#999" FontFamily="Consolas,monospace" />
+    </Grid>
+
+    <!-- transport + layer toggles -->
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*" Margin="16,8,16,14">
+
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button Content="◀|" Command="{Binding StepBackCommand}" ToolTip.Tip="Previous frame" />
+        <Button Command="{Binding TogglePlayCommand}" MinWidth="44">
+          <Panel>
+            <TextBlock Text="▶" IsVisible="{Binding !IsPlaying}" />
+            <TextBlock Text="❚❚" IsVisible="{Binding IsPlaying}" />
+          </Panel>
+        </Button>
+        <Button Content="|▶" Command="{Binding StepForwardCommand}" ToolTip.Tip="Next frame" />
+
+        <ComboBox ItemsSource="{Binding Rates}" SelectedItem="{Binding Rate}"
+                  MinWidth="70" Margin="8,0,0,0"
+                  ToolTip.Tip="Playback speed; the recording is 240 fps, so 1× plays slower than real time">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="x:Double">
+              <TextBlock Text="{Binding StringFormat='{}{0}×'}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+
+      <Border Grid.Column="1" Width="1" Background="#333" Margin="14,4" />
+
+      <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        <CheckBox Content="Ball" IsChecked="{Binding ShowBall}" Margin="0,0,10,0"
+                  ToolTip.Tip="The engine's ball: green measured, orange predicted" />
+        <CheckBox Content="Trail" IsChecked="{Binding ShowTrail}" Margin="0,0,10,0" />
+        <CheckBox Content="Figures" IsChecked="{Binding ShowFigures}" Margin="0,0,10,0" />
+        <CheckBox Content="Table" IsChecked="{Binding ShowTable}" Margin="0,0,10,0"
+                  ToolTip.Tip="Calibrated outline; L marks the Left goal" />
+        <CheckBox Content="Mini table" IsChecked="{Binding ShowMiniTable}" />
+      </WrapPanel>
+
+    </Grid>
+
+  </Grid>
+
+</UserControl>

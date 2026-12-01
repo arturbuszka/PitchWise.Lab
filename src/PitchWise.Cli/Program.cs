@@ -55,6 +55,18 @@ var cacheDir = TakeOption("--cache");
 var fromCacheDir = TakeOption("--from-cache");
 var rerun = TakeOption("--rerun")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             ?? Array.Empty<string>();
+// foosball detect: detector config, process every Nth frame, stop after N processed frames
+var foosballDetector = TakeOption("--detector") ?? FoosballCommands.DefaultDetectorConfig;
+var foosballStride = int.Parse(TakeOption("--stride") ?? "1");
+var foosballMaxFrames = int.Parse(TakeOption("--max-frames") ?? "0");
+// foosball calibrate: table model config
+var foosballTable = TakeOption("--table") ?? FoosballCommands.DefaultTableConfig;
+// foosball track: calibration from foosball calibrate, filter and projection settings
+var foosballCalib = TakeOption("--calib");
+var foosballEngine = TakeOption("--engine") ?? FoosballCommands.DefaultEngineConfig;
+var foosballTracker = TakeOption("--tracker") ?? FoosballCommands.DefaultTrackerConfig;
+// foosball analyze: skip render.mp4, which PitchWise.App does not need
+var foosballNoRender = argList.Remove("--no-render");
 configPath ??= File.Exists("configs/soccernet.yaml") ? "configs/soccernet.yaml" : null;
 var config = PipelineConfig.Load(configPath);
 if (configPath is not null)
@@ -78,6 +90,16 @@ return args switch
     ["eval", var dataset, var split, var video, .. var rest] => Eval(dataset, split, video,
         rest.Length > 0 ? rest[0] : null,
         rest.Length > 1 ? int.Parse(rest[1]) : 0),
+    ["foosball", "detect", var input, var output] =>
+        FoosballCommands.Detect(input, output, foosballDetector, foosballStride, foosballMaxFrames),
+    ["foosball", "track", var input, var output] =>
+        FoosballCommands.Track(input, output, foosballCalib, foosballTable, foosballEngine, foosballTracker,
+            foosballDetector, foosballStride, foosballMaxFrames),
+    ["foosball", "analyze", var input, .. var outDir] when outDir.Length <= 1 =>
+        FoosballCommands.Analyze(input, outDir.FirstOrDefault(), foosballCalib, foosballTable, foosballEngine, foosballTracker,
+            foosballDetector, foosballStride, foosballMaxFrames, writeRender: !foosballNoRender),
+    ["foosball", "calibrate", var video, var calib, var c1, var c2, var c3, var c4] =>
+        FoosballCommands.Calibrate(video, calib, foosballTable, [c1, c2, c3, c4]),
     ["eval-combine", var output, .. var inputs] when inputs.Length > 0 => EvalCombine(output, inputs),
     _ => Usage(),
 };
@@ -96,6 +118,16 @@ int Usage()
                                                                          --cache <dir> saves the pipeline state,
                                                                          --from-cache <dir> --rerun <Module,..> reuses it)
           eval-combine <out.json> <dump.json>...   GS-HOTA over several eval dumps, combined like TrackEval
+          foosball detect <in.mp4> <out.mp4>       foosball ball/figure boxes on a recording, prints % frames with ball
+                                                                        (--detector <json>, --stride <n>, --max-frames <n>)
+          foosball track <in.mp4> <out.mp4> --calib <json>   ball path and rods on a recording, prints % measured/predicted/lost
+                                                                        (--table, --engine, --tracker, --detector <json>,
+                                                                         --stride <n>, --max-frames <n>)
+          foosball analyze <in.mp4> [out_dir] [--calib <json>]   as track, into out_dir (default in.foosball/, calibration
+                                                                        in.calib.json): world_state.jsonl + render.mp4 + session.json
+                                                                        (--no-render skips render.mp4)
+          foosball calibrate <video> <calib.json> x1,y1 x2,y2 x3,y3 x4,y4   table homography from playfield corners
+                                                                        (0,0),(L,0),(L,W),(0,W); writes calib.jpg preview (--table <json>)
         """);
     return 1;
 }

@@ -103,9 +103,13 @@ public sealed class WorldStateJsonl : IDisposable
         _writer.WriteLine(sb.ToString());
     }
 
-    /// <summary>Three decimals: a millimetre on the pitch, well below the homography's error.</summary>
+    /// <summary>
+    /// Six decimals. Three were enough for football at 25 fps, but a foosball camera runs at 240 fps:
+    /// rounding time to 1 ms against 4.2 ms frames, or positions to 1 mm, puts double-digit percent
+    /// noise into speeds derived on replay. Trailing zeros are dropped, so coarse values stay short.
+    /// </summary>
     private static string F(double v) =>
-        Math.Round(v, 3).ToString("0.###", CultureInfo.InvariantCulture);
+        Math.Round(v, 6).ToString("0.######", CultureInfo.InvariantCulture);
 
     public void Dispose()
     {
