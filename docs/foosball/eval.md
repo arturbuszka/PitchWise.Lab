@@ -61,3 +61,20 @@ klatka po klatce:
 - różnica pozycji piłki: mediana 0.02 mm, p99 0.48 mm, maksimum 9.5 mm (5 klatek powyżej 5 mm);
 - figurki: mediana 0.02 mm, maksimum 7.3 mm; drążki zmierzone w tylu samych klatkach;
 - czas: 27.9 → 16.8 ms na klatkę (35.9 → 59.7 fps), sieć 27.1 → 15.8 ms, letterbox 14.0 → 9.8 ms.
+
+## FP16 na CUDA (krok 3.11d): odrzucone
+
+Model 1280×736 przekonwertowany do float16 z wejściem i wyjściem w float32
+(`onnxruntime.transformers.float16.convert_float_to_float16(model, keep_io_types=True)`). `onnxconverter-common`
+1.16 daje model, którego ONNX Runtime nie wczytuje (błąd typu przy `Resize`, także z `Resize` na liście wyjątków).
+
+Film 5, 600 klatek, GTX 1660 Ti, ONNX Runtime 1.24 CUDA EP:
+
+| Model | Sieć | Całość |
+|---|---|---|
+| FP32 | 19–22 ms | 20–24 ms |
+| FP16 | 38–39 ms | 39–41 ms |
+
+Detekcje są takie same (piłka zmierzona / przewidziana / zgubiona 545 / 4 / 51), ale sieć jest dwa razy wolniejsza.
+Rzutowań w grafie jest tylko 6, więc spowolnienie bierze się najpewniej z braku szybkich ścieżek FP16 w cuDNN dla
+tej karty (TU116, bez rdzeni tensorowych). Zostajemy przy FP32. Warto sprawdzić ponownie na docelowym sprzęcie.

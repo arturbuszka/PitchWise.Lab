@@ -199,14 +199,15 @@ Do tego czasu dane zbieramy na stole testowym.
     złapał test w 3.9a dla `FoosballOverlayOptions`.
   - Gotowe, gdy: test, że `OverlayOptions.Default` ma włączone warstwy, i pierwsza klatka z nakładką.
 
-- [ ] **3.11 Wydajność analizy**
+- [x] **3.11 Wydajność analizy**
   - Cel: ~25–30 klatek/s analizy na GTX 1660 Ti, bez TensorRT.
   - Zakres, po kolei, bo pomiar decyduje o reszcie:
     - 3.11a pomiar czasu na klatkę: dekodowanie, letterbox, sieć, dekodowanie wyników, śledzenie, nakładka;
     - 3.11b dekodowanie i letterbox w osobnym wątku niż sieć;
     - 3.11c wejście ONNX 1280×736 zamiast 1280×1280 (ponowny eksport z `best-v4.pt`);
-    - 3.11d FP16 na CUDA EP.
+    - 3.11d FP16 na CUDA EP: odrzucone, na GTX 1660 Ti sieć jest dwa razy wolniejsza (`eval.md`).
   - Gotowe, gdy: cel osiągnięty albo zmierzone, co go blokuje; detekcje po 3.11c i 3.11d porównane z obecnymi.
+  - Wynik: 16 → 60 klatek/s na filmie 5 (bez renderu), detekcje bez zmian.
 
 ### Etap 4 — Reguły i statystyki
 
