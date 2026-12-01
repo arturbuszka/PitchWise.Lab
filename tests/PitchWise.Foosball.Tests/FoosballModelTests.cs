@@ -8,7 +8,8 @@ namespace PitchWise.Foosball.Tests;
 /// </summary>
 public class FoosballModelTests
 {
-    private const int ImageSize = 1280;
+    private const int Width = 1280;
+    private const int Height = 736; // 720 rounded up to the largest stride, 32
     private const int Classes = 2; // ball, figure
 
     [RequiresModelFact]
@@ -17,12 +18,11 @@ public class FoosballModelTests
         using var session = new InferenceSession(FoosballModel.Path);
 
         var input = Assert.Single(session.InputMetadata).Value;
-        Assert.Equal([1, 3, ImageSize, ImageSize], input.Dimensions);
+        Assert.Equal([1, 3, Height, Width], input.Dimensions);
 
         // YOLO11 head: per candidate box 4 coordinates + one score per class, over the
-        // 160², 80², 40² grids at strides 8, 16, 32 of a 1280 input.
-        var anchors = (ImageSize / 8) * (ImageSize / 8) + (ImageSize / 16) * (ImageSize / 16)
-                      + (ImageSize / 32) * (ImageSize / 32);
+        // 160×92, 80×46, 40×23 grids at strides 8, 16, 32 of a 1280×736 input.
+        var anchors = new[] { 8, 16, 32 }.Sum(stride => (Width / stride) * (Height / stride));
         var output = Assert.Single(session.OutputMetadata).Value;
         Assert.Equal([1, 4 + Classes, anchors], output.Dimensions);
     }

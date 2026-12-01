@@ -84,6 +84,18 @@ public sealed class YoloOnnxDetectorTests : IDisposable
         }
     }
 
+    /// <summary>The input size comes from the model, so a 16:9 recording keeps the 2/3 scale of training.</summary>
+    [RequiresModelFact]
+    public void ReadsTheInputSizeFromTheModel()
+    {
+        Assert.Equal((1280, 736), (_detector!.InputWidth, _detector.InputHeight));
+
+        using var frame = new Mat(1080, 1920, MatType.CV_8UC3, Scalar.All(0));
+        using var input = _detector.Prepare(frame);
+        Assert.Equal([1, 3, 736, 1280], input.Tensor.Dimensions.ToArray());
+        Assert.Equal((2f / 3, 0f, 8f), (input.Scale, input.PadX, input.PadY));
+    }
+
     /// <summary>Inputs prepared ahead (the reading thread) must not share a buffer until disposed.</summary>
     [RequiresModelFact]
     public void InputsInFlightKeepTheirOwnBuffer()
@@ -101,7 +113,7 @@ public sealed class YoloOnnxDetectorTests : IDisposable
 
     private static void AssertMatchesReference(DetectorInput input, Mat image)
     {
-        var (expected, expectedScale, expectedPadX, expectedPadY) = ReferenceLetterbox(image, input.Tensor.Dimensions[2]);
+        var (expected, expectedScale, expectedPadX, expectedPadY) = ReferenceLetterbox(image, input.Tensor.Dimensions[3], input.Tensor.Dimensions[2]);
 
         Assert.Equal((expectedScale, expectedPadX, expectedPadY), (input.Scale, input.PadX, input.PadY));
         var actual = input.Tensor.Buffer.Span;
@@ -112,20 +124,20 @@ public sealed class YoloOnnxDetectorTests : IDisposable
     }
 
     /// <summary>The detector's letterbox before 3.11b1: new images and a blob per frame.</summary>
-    private static (float[] Input, float Scale, float PadX, float PadY) ReferenceLetterbox(Mat image, int size)
+    private static (float[] Input, float Scale, float PadX, float PadY) ReferenceLetterbox(Mat image, int width, int height)
     {
-        var scale = Math.Min((float)size / image.Width, (float)size / image.Height);
+        var scale = Math.Min((float)width / image.Width, (float)height / image.Height);
         var newW = (int)Math.Round(image.Width * scale);
         var newH = (int)Math.Round(image.Height * scale);
-        var padX = (size - newW) / 2f;
-        var padY = (size - newH) / 2f;
+        var padX = (width - newW) / 2f;
+        var padY = (height - newH) / 2f;
         using var resized = image.Resize(new Size(newW, newH));
         using var padded = new Mat();
         Cv2.CopyMakeBorder(resized, padded,
             (int)Math.Floor(padY), (int)Math.Ceiling(padY), (int)Math.Floor(padX), (int)Math.Ceiling(padX),
             BorderTypes.Constant, new Scalar(114, 114, 114));
         using var blob = OpenCvSharp.Dnn.CvDnn.BlobFromImage(padded, 1.0 / 255, swapRB: true, crop: false);
-        var values = new float[3 * size * size];
+        var values = new float[3 * width * height];
         System.Runtime.InteropServices.Marshal.Copy(blob.Data, values, 0, values.Length);
         return (values, scale, padX, padY);
     }

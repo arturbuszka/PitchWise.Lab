@@ -7,7 +7,7 @@ How to go from a recording to an analysis you can watch in the desktop app. The 
 
 - The .NET 10 SDK.
 - The detector model, fetched with the other models: `tools/models/download.sh` puts
-  `foosball-yolo11n-v4.onnx` into `pretrained_models/`.
+  `foosball-yolo11n-v4-736.onnx` into `pretrained_models/`.
 - A recording of the table taken from directly above, with the whole playfield in frame and a camera
   that doesn't move. The detector was trained on 1920×1080 at 240 fps from a phone. A lower frame
   rate works, but a fast shot then blurs and jumps further between frames.

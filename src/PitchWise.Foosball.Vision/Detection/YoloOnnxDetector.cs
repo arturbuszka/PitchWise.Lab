@@ -30,8 +30,21 @@ public sealed class YoloOnnxDetector : IFoosballDetector
             throw new FileNotFoundException("Foosball model not found", options.ModelPath);
         _options = options;
         _session = CreateSession(options);
-        _inputName = _session.InputMetadata.Keys.Single();
+        var (name, input) = _session.InputMetadata.Single();
+        _inputName = name;
+        // [1, 3, height, width]; an export with dynamic axes reports -1 and would need a size from config.
+        if (input.Dimensions is not [1, 3, > 0 and var height, > 0 and var width])
+            throw new InvalidDataException(
+                $"{options.ModelPath}: expected a fixed [1, 3, H, W] input, got [{string.Join(", ", input.Dimensions)}]");
+        InputWidth = width;
+        InputHeight = height;
     }
+
+    /// <summary>Input the model was exported with, e.g. 1280×736 for a 16:9 recording.</summary>
+    public int InputWidth { get; }
+
+    /// <inheritdoc cref="InputWidth"/>
+    public int InputHeight { get; }
 
     /// <summary>Which execution provider the session ended up on, for logs.</summary>
     public string Provider { get; private set; } = "CPU";
@@ -49,7 +62,7 @@ public sealed class YoloOnnxDetector : IFoosballDetector
     {
         if (!_free.TryTake(out var buffer))
         {
-            buffer = new LetterboxBuffer(_options.InputSize);
+            buffer = new LetterboxBuffer(InputWidth, InputHeight);
             _all.Add(buffer);
         }
         Timings.LetterboxClock.Start();

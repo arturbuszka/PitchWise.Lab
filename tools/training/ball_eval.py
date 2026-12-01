@@ -46,7 +46,8 @@ def main():
     ap.add_argument("--images", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--glob", default="*.jpg")
-    ap.add_argument("--imgsz", type=int, default=1280)
+    # one number for a square input, or height width for a rectangular export such as 736 1280
+    ap.add_argument("--imgsz", type=int, nargs="+", default=[1280])
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument("--iou", type=float, default=0.5)
     ap.add_argument("--blur-ratio", type=float, default=1.3)
@@ -63,7 +64,8 @@ def main():
         img = cv2.imread(str(path))
         h, w = img.shape[:2]
         gt = load_balls(labels_dir / (path.stem + ".txt"), w, h)
-        res = model.predict(img, imgsz=args.imgsz, conf=args.conf, classes=[BALL], verbose=False)[0]
+        imgsz = args.imgsz[0] if len(args.imgsz) == 1 else args.imgsz
+        res = model.predict(img, imgsz=imgsz, conf=args.conf, classes=[BALL], verbose=False)[0]
         preds = res.boxes.xyxy.cpu().numpy().tolist()
         scores = res.boxes.conf.cpu().numpy().tolist()
         used = set()

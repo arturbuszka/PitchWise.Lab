@@ -3,7 +3,7 @@ namespace PitchWise.Foosball.Tests;
 /// <summary>Where the foosball model lives. It is kept outside git, like the other models.</summary>
 internal static class FoosballModel
 {
-    public const string RelativePath = "pretrained_models/foosball-yolo11n-v4.onnx";
+    public const string RelativePath = "pretrained_models/foosball-yolo11n-v4-736.onnx";
 
     public static readonly string? RepoRoot = FindRepoRoot();
 

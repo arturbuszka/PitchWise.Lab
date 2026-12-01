@@ -10,26 +10,28 @@ namespace PitchWise.Foosball.Vision.Detection;
 /// </summary>
 internal sealed class LetterboxBuffer : IDisposable
 {
-    private readonly int _size;
+    private readonly int _width;
+    private readonly int _height;
     // On the pinned heap, so the plane Mats can point straight into it.
     private readonly float[] _input;
-    private readonly Mat _canvas;      // S×S BGR bytes, grey outside the frame
+    private readonly Mat _canvas;      // input-sized BGR bytes, grey outside the frame
     private readonly Mat _canvasFloat; // the same in 0..1
     private readonly Mat[] _planes;    // R, G and B planes of _input, in that order
     private Size _frameSize;
     private Rect _frameArea;
     private float _scale;
 
-    public LetterboxBuffer(int size)
+    public LetterboxBuffer(int width, int height)
     {
-        _size = size;
-        var plane = size * size;
+        _width = width;
+        _height = height;
+        var plane = width * height;
         _input = GC.AllocateArray<float>(3 * plane, pinned: true);
-        Tensor = new DenseTensor<float>(_input, [1, 3, size, size]);
-        _canvas = new Mat(size, size, MatType.CV_8UC3);
-        _canvasFloat = new Mat(size, size, MatType.CV_32FC3);
+        Tensor = new DenseTensor<float>(_input, [1, 3, height, width]);
+        _canvas = new Mat(height, width, MatType.CV_8UC3);
+        _canvasFloat = new Mat(height, width, MatType.CV_32FC3);
         _planes = Enumerable.Range(0, 3)
-            .Select(c => Mat.FromPixelData(size, size, MatType.CV_32FC1,
+            .Select(c => Mat.FromPixelData(height, width, MatType.CV_32FC1,
                 System.Runtime.InteropServices.Marshal.UnsafeAddrOfPinnedArrayElement(_input, c * plane)))
             .ToArray();
     }
@@ -37,8 +39,9 @@ internal sealed class LetterboxBuffer : IDisposable
     public DenseTensor<float> Tensor { get; }
 
     /// <summary>
-    /// Scales the frame to fit the square input and pads the rest with grey 114, as Ultralytics
-    /// does in training. Stretching instead would squash a 16:9 frame and the round ball with it.
+    /// Scales the frame to fit the input and pads the rest with grey 114, as Ultralytics does. Stretching
+    /// instead would squash the round ball. With a 1280×736 input a 16:9 frame keeps the scale it had in
+    /// the square 1280 one the model was trained at, so only the padding shrinks.
     /// The padding is painted once per frame size; each frame only overwrites the area inside it.
     /// </summary>
     public (float Scale, float PadX, float PadY) Fill(Mat image)
@@ -46,10 +49,10 @@ internal sealed class LetterboxBuffer : IDisposable
         if (image.Size() != _frameSize)
         {
             _frameSize = image.Size();
-            _scale = Math.Min((float)_size / image.Width, (float)_size / image.Height);
+            _scale = Math.Min((float)_width / image.Width, (float)_height / image.Height);
             var newW = (int)Math.Round(image.Width * _scale);
             var newH = (int)Math.Round(image.Height * _scale);
-            _frameArea = new Rect((_size - newW) / 2, (_size - newH) / 2, newW, newH);
+            _frameArea = new Rect((_width - newW) / 2, (_height - newH) / 2, newW, newH);
             _canvas.SetTo(new Scalar(114, 114, 114));
         }
 
@@ -61,7 +64,7 @@ internal sealed class LetterboxBuffer : IDisposable
         _canvas.ConvertTo(_canvasFloat, MatType.CV_32FC3, 1.0 / 255);
         Cv2.MixChannels([_canvasFloat], _planes, [2, 0, 1, 1, 0, 2]);
 
-        return (_scale, (_size - _frameArea.Width) / 2f, (_size - _frameArea.Height) / 2f);
+        return (_scale, (_width - _frameArea.Width) / 2f, (_height - _frameArea.Height) / 2f);
     }
 
     public void Dispose()

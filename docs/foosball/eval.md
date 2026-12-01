@@ -40,3 +40,24 @@ Model wystarcza do kroku 3. Nie dooznaczamy danych teraz.
 - Przy następnej wersji danych poprawić etykiety piłki pod figurką.
 - Ograniczenia oceny: tylko 22 szybkie strzały i 6 zasłonięć, jeden stół, jedno światło, jedna kamera. Na dużym stole
   z docelową kamerą ocenę trzeba powtórzyć na nowym nagraniu.
+
+## Wejście 1280×736 zamiast 1280×1280 (krok 3.11c)
+
+Ten sam `best-v4.pt`, wyeksportowany z `imgsz=736,1280`. Klatka 16:9 jest skalowana ×2/3 tak samo jak
+przy kwadratowym wejściu, zmienia się tylko szare dopełnienie (8 px zamiast 280 px u góry i na dole).
+
+Recall piłki na tych samych 389 klatkach, ONNX na CPU (`ball_eval.py --imgsz 736 1280`):
+
+| Eksport | Wykryte | Recall | Fałszywe piłki |
+|---|---|---|---|
+| 1280×1280 | 357 / 359 | 0.994 | 16 |
+| 1280×736 | 359 / 359 | 1.000 | 15 |
+
+Cały film 5 (31 201 klatek), `foosball analyze --no-render`, GTX 1660 Ti, porównanie `world_state.jsonl`
+klatka po klatce:
+
+- piłka zmierzona / przewidziana / zgubiona: 29 037 / 1 945 / 219 przed, 29 039 / 1 951 / 211 po;
+- piłka w obu plikach w 29 049 klatkach, tylko w jednym w 32 i 34 klatkach;
+- różnica pozycji piłki: mediana 0.02 mm, p99 0.48 mm, maksimum 9.5 mm (5 klatek powyżej 5 mm);
+- figurki: mediana 0.02 mm, maksimum 7.3 mm; drążki zmierzone w tylu samych klatkach;
+- czas: 27.9 → 16.8 ms na klatkę (35.9 → 59.7 fps), sieć 27.1 → 15.8 ms, letterbox 14.0 → 9.8 ms.
