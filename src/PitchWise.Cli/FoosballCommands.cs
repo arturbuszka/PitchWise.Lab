@@ -143,6 +143,9 @@ static class FoosballCommands
         string Share(PossessionShare s) => $"{s.Seconds:F1} s ({100 * s.Share:F1}%)";
         Console.WriteLine($"ball visible {p.BallVisibleSeconds:F1} of {result.DurationSeconds:F1} s; possession: " +
                           $"Left {Share(p.Left)}, Right {Share(p.Right)}, loose {Share(p.Loose)}, contested {Share(p.Contested)}");
+        var minutes = result.DurationSeconds / 60;
+        Console.WriteLine($"possession changes: {p.RodChanges} between rods ({p.RodChanges / minutes:F0}/min), " +
+                          $"{p.SideChanges} between players ({p.SideChanges / minutes:F0}/min)");
         foreach (var rod in p.Rods)
             Console.WriteLine($"  {rod.Owner} {rod.Role}: {rod.Seconds:F1} s ({100 * rod.Share:F1}%)");
     }

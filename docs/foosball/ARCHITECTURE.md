@@ -211,10 +211,12 @@ Do tego czasu dane zbieramy na stole testowym.
 
 ### Etap 4 — Reguły i statystyki
 
-- [ ] **4.1 Posiadanie per drążek i gracz**
+- [x] **4.1 Posiadanie per drążek i gracz**
   - Cel: pierwsza statystyka z Engine.
   - Zakres: `PossessionTracker` na wirtualnych zawodnikach, dostrojone parametry.
   - Gotowe, gdy: suma posiadania obu graczy ≈ czas z widoczną piłką, wynik w `result.json`.
+  - Wynik: posiadanie strefowe, gracze razem 87% (film 5) i 83% (film 4) czasu z widoczną piłką, reszta sporna
+    lub luźna. Progi i ograniczenia: `possession.md`.
 - [ ] **4.2 Prędkość piłki**
   - Cel: dane do „najszybszego strzału”.
   - Zakres: prędkość z filtra, wygładzona, w km/h.

@@ -33,6 +33,23 @@ public sealed class PossessionStatsTests : IDisposable
         Assert.Equal((TableSide.Left, RodRole.Goalkeeper, 1.0), (report.Rods[0].Owner, report.Rods[0].Role, Math.Round(report.Rods[0].Seconds, 9)));
         Assert.Equal((TableSide.Right, RodRole.Attack, 0.5), (report.Rods[1].Owner, report.Rods[1].Role, Math.Round(report.Rods[1].Seconds, 9)));
         Assert.All(report.Rods.Skip(2), rod => Assert.Equal(0, rod.Seconds));
+        Assert.Equal((1, 1), (report.RodChanges, report.SideChanges));
+    }
+
+    [Fact]
+    public void ChangesSkipLooseTimeAndCountOnlyOtherRods()
+    {
+        var stats = new PossessionStats(_table);
+        Feed(stats, 10, Owned(FigureIdentity.Id(0, 0), TeamId.A));
+        Feed(stats, 10, Owned(FigureIdentity.Id(0, 2), TeamId.A)); // other figure, same rod: no change
+        Feed(stats, 10, FootballContext.Empty);
+        Feed(stats, 10, Owned(FigureIdentity.Id(0, 1), TeamId.A)); // back to the same rod after loose: no change
+        Feed(stats, 10, Owned(FigureIdentity.Id(2, 1), TeamId.A)); // Left midfield: a change, same player
+        Feed(stats, 10, Owned(FigureIdentity.Id(3, 1), TeamId.B)); // Right midfield: a change of player
+
+        var report = stats.Report(1 / Fps);
+
+        Assert.Equal((2, 1), (report.RodChanges, report.SideChanges));
     }
 
     [Fact]

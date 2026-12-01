@@ -14,13 +14,20 @@ public sealed record RodPossession(TableSide Owner, RodRole Role, double Seconds
 /// <param name="BallVisibleSeconds">Ball measured or predicted by the engine's filter; lost time is not in any share.</param>
 /// <param name="Loose">Visible, but no figure near enough to own it.</param>
 /// <param name="Contested">Figures of both players about equally close.</param>
+/// <param name="RodChanges">
+/// Times the ball went to a different rod than its previous owner's, loose or contested time in between
+/// not counting as an owner. Far more of these than a person would count means possession flickers.
+/// </param>
+/// <param name="SideChanges">Of those, the ones to the other player.</param>
 public sealed record PossessionReport(
     double BallVisibleSeconds,
     PossessionShare Left,
     PossessionShare Right,
     PossessionShare Loose,
     PossessionShare Contested,
-    IReadOnlyList<RodPossession> Rods);
+    IReadOnlyList<RodPossession> Rods,
+    int RodChanges,
+    int SideChanges);
 
 /// <summary>
 /// Sums the engine's possession over a match, per player and per rod. The engine owns the ball by
@@ -34,7 +41,8 @@ public sealed record PossessionReport(
 public sealed class PossessionStats(TableModel table)
 {
     private readonly int[] _rodFrames = new int[table.Rods.Count];
-    private int _visible, _loose, _contested;
+    private int _visible, _loose, _contested, _rodChanges, _sideChanges;
+    private int? _lastRod;
 
     public void Add(WorldState state)
     {
@@ -42,7 +50,16 @@ public sealed class PossessionStats(TableModel table)
         _visible++;
 
         if (state.Context.PossessingPlayerId is int owner)
-            _rodFrames[FigureIdentity.RodOf(owner)]++;
+        {
+            var rod = FigureIdentity.RodOf(owner);
+            _rodFrames[rod]++;
+            if (_lastRod is int last && last != rod)
+            {
+                _rodChanges++;
+                if (table.Rods[last].Owner != table.Rods[rod].Owner) _sideChanges++;
+            }
+            _lastRod = rod;
+        }
         else if (state.Context.Possession == PossessionState.Contested)
             _contested++;
         else
@@ -63,6 +80,6 @@ public sealed class PossessionStats(TableModel table)
             rods.Add(new RodPossession(table.Rods[i].Owner, table.Rods[i].Role, share.Seconds, share.Share));
         }
         return new PossessionReport(_visible * frameSeconds, Share(SideFrames(TableSide.Left)), Share(SideFrames(TableSide.Right)),
-            Share(_loose), Share(_contested), rods);
+            Share(_loose), Share(_contested), rods, _rodChanges, _sideChanges);
     }
 }

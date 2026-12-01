@@ -1,7 +1,8 @@
 // EngineConfig for the foosball table, tuned in step 3.6b on film 5 (slow play, up to 1.6 m/s) and
 // on simulated wall bounces up to 10 m/s. Provisional until there is a recording with hard shots.
 // Pitch size comes from table.json. Possession (step 4.1) is by zone: the ball belongs to the nearest
-// figure, so control radius covers the whole gap between rods. Provisional until tuned in 4.1b.
+// figure, so control radius covers the whole gap between rods. Tuned in 4.1b on films 5 and 4, see
+// docs/foosball/possession.md.
 // Pass thresholds are still the football defaults and mean nothing here until 4.5.
 {
   // Same as the detector's threshold; the engine default (0.35) would drop balls it accepted.
@@ -22,13 +23,13 @@
   "ballStickNoise": 0.01,
   "maxStickSeconds": 0.5,
 
-  // Possession by zone. Rods and figures are 91 mm apart, so a ball is at most ~65 mm from the
-  // nearest figure: 70 mm leaves no gap. A ball crosses a zone in a fraction of a second, hence
-  // dwell and grace far below football's 0.3 / 0.6 s.
-  "controlRadius": 0.07,
+  // Possession by zone. Rods and figures are 91 mm apart, but along the long walls the nearest figure
+  // can be further than that: at 70 mm half the loose time was a ball at the wall, at 100 mm almost none.
+  // A ball crosses a zone in a fraction of a second, hence dwell and grace far below football's 0.3 / 0.6 s.
+  "controlRadius": 0.1,
   "captureDwell": 0.05,
   "releaseGrace": 0.15,
   // Figures of both players within 1 cm of the same distance: neither owns the ball.
-  "contestedRadius": 0.07,
+  "contestedRadius": 0.1,
   "contestMargin": 0.01
 }
