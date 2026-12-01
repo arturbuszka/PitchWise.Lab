@@ -11,6 +11,8 @@ public sealed record AnalysisFolder(string Video)
 {
     public const string SessionFile = "session.json";
     public const string WorldStateFile = "world_state.jsonl";
+    /// <summary>Statistics from <see cref="WorldStateFile"/>, see <see cref="FoosballResult"/>.</summary>
+    public const string ResultFile = "result.json";
     /// <summary>The recording with the overlay, for watching outside the App; optional, the App draws its own.</summary>
     public const string RenderFile = "render.mp4";
     public const string CalibrationFile = "calibration.json";

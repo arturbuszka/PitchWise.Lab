@@ -98,6 +98,8 @@ return args switch
     ["foosball", "analyze", var input, .. var outDir] when outDir.Length <= 1 =>
         FoosballCommands.Analyze(input, outDir.FirstOrDefault(), foosballCalib, foosballTable, foosballEngine, foosballTracker,
             foosballDetector, foosballStride, foosballMaxFrames, writeRender: !foosballNoRender),
+    ["foosball", "stats", var folder] =>
+        FoosballCommands.Stats(folder, foosballEngine),
     ["foosball", "calibrate", var video, var calib, var c1, var c2, var c3, var c4] =>
         FoosballCommands.Calibrate(video, calib, foosballTable, [c1, c2, c3, c4]),
     ["eval-combine", var output, .. var inputs] when inputs.Length > 0 => EvalCombine(output, inputs),
@@ -124,8 +126,9 @@ int Usage()
                                                                         (--table, --engine, --tracker, --detector <json>,
                                                                          --stride <n>, --max-frames <n>)
           foosball analyze <in.mp4> [out_dir] [--calib <json>]   as track, into out_dir (default in.foosball/, calibration
-                                                                        in.calib.json): world_state.jsonl + render.mp4 + session.json
-                                                                        (--no-render skips render.mp4)
+                                                                        in.calib.json): world_state.jsonl + result.json + render.mp4
+                                                                        + session.json (--no-render skips render.mp4)
+          foosball stats <analysis_dir>            recomputes result.json from world_state.jsonl, no video (--engine <json>)
           foosball calibrate <video> <calib.json> x1,y1 x2,y2 x3,y3 x4,y4   table homography from playfield corners
                                                                         (0,0),(L,0),(L,W),(0,W); writes calib.jpg preview (--table <json>)
         """);

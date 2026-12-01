@@ -57,7 +57,7 @@ static class FoosballCommands
     /// <summary>
     /// Like <c>analyze</c> for football: one folder with <c>world_state.jsonl</c>, the observations the
     /// engine replays, <c>render.mp4</c>, and what PitchWise.App needs to open it (see <see cref="AnalysisFolder"/>).
-    /// <c>result.json</c> comes with the foosball statistics (stage 4).
+    /// <c>result.json</c> holds the statistics, see <see cref="FoosballResult"/>.
     /// </summary>
     /// <param name="outDir">Null puts it beside the recording, where PitchWise.App looks for it.</param>
     /// <param name="calibration">Null takes the recording's <c>film.calib.json</c>.</param>
@@ -72,6 +72,7 @@ static class FoosballCommands
                 var summary = FoosballAnalysis.RunToFolder(input, folder, configs, detector, stride, maxFrames, progress,
                     writeRender: writeRender);
                 Console.WriteLine($"written: {folder}");
+                PrintPossession(FoosballResult.Load(Path.Combine(folder, AnalysisFolder.ResultFile)));
                 return summary;
             });
     }
@@ -110,6 +111,40 @@ static class FoosballCommands
         Console.WriteLine($"ball measured: {Percent(summary.BallMeasured, n)}, predicted: {Percent(summary.BallPredicted, n)}, " +
                           $"lost: {Percent(summary.BallLost, n)}");
         return 0;
+    }
+
+    /// <summary>
+    /// Recomputes <c>result.json</c> of an analysis folder from its <c>world_state.jsonl</c> with
+    /// <paramref name="engineConfig"/>, without the video: the loop for tuning engine thresholds. The config
+    /// is copied into the folder, so its snapshot keeps matching the result.
+    /// </summary>
+    public static int Stats(string folder, string engineConfig)
+    {
+        var worldState = Path.Combine(folder, AnalysisFolder.WorldStateFile);
+        if (!File.Exists(worldState))
+        {
+            Console.Error.WriteLine($"{folder} has no {AnalysisFolder.WorldStateFile}: run foosball analyze first");
+            return 1;
+        }
+        var table = TableModel.Load(Path.Combine(folder, AnalysisFolder.TableFile));
+        var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(engineConfig, table), table);
+        var snapshot = Path.Combine(folder, AnalysisFolder.EngineFile);
+        if (Path.GetFullPath(engineConfig) != Path.GetFullPath(snapshot))
+            File.Copy(engineConfig, snapshot, overwrite: true);
+        result.Save(Path.Combine(folder, AnalysisFolder.ResultFile));
+        PrintPossession(result);
+        Console.WriteLine($"written: {Path.Combine(folder, AnalysisFolder.ResultFile)}");
+        return 0;
+    }
+
+    private static void PrintPossession(FoosballResult result)
+    {
+        var p = result.Possession;
+        string Share(PossessionShare s) => $"{s.Seconds:F1} s ({100 * s.Share:F1}%)";
+        Console.WriteLine($"ball visible {p.BallVisibleSeconds:F1} of {result.DurationSeconds:F1} s; possession: " +
+                          $"Left {Share(p.Left)}, Right {Share(p.Right)}, loose {Share(p.Loose)}, contested {Share(p.Contested)}");
+        foreach (var rod in p.Rods)
+            Console.WriteLine($"  {rod.Owner} {rod.Role}: {rod.Seconds:F1} s ({100 * rod.Share:F1}%)");
     }
 
     private static string Percent(int count, int total) =>

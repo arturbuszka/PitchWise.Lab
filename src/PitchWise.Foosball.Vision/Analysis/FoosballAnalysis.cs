@@ -74,11 +74,17 @@ public static class FoosballAnalysis
     {
         Directory.CreateDirectory(folder);
         File.Delete(Path.Combine(folder, AnalysisFolder.SessionFile));
+        File.Delete(Path.Combine(folder, AnalysisFolder.ResultFile));
         var render = Path.Combine(folder, AnalysisFolder.RenderFile);
         File.Delete(render); // one from an earlier run would no longer match world_state.jsonl
 
-        var summary = Run(video, writeRender ? render : null, Path.Combine(folder, AnalysisFolder.WorldStateFile),
+        var worldState = Path.Combine(folder, AnalysisFolder.WorldStateFile);
+        var summary = Run(video, writeRender ? render : null, worldState,
             configs, detector, stride, maxFrames, onFrame, cancellation, frameInterval);
+
+        var table = TableModel.Load(configs.Table);
+        FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(configs.Engine, table), table)
+            .Save(Path.Combine(folder, AnalysisFolder.ResultFile));
 
         // Snapshots, so the folder still describes this run after the configs in the repo change.
         File.Copy(configs.Calibration, Path.Combine(folder, AnalysisFolder.CalibrationFile), overwrite: true);
