@@ -16,6 +16,10 @@ namespace PitchWise.Foosball.Vision.Tracking;
 /// <param name="RodMaxSpeed">Faster slides are taken for a mistake, metres per second.</param>
 /// <param name="RodMaxHoldSeconds">How long a rod with no visible figures keeps its last position.</param>
 /// <param name="RodSmoothingSeconds">Time constant of the offset smoothing.</param>
+/// <param name="SpeedSmoothingSeconds">Time constant of the ball speed shown on review videos, see <see cref="BallSpeedOptions"/>.</param>
+/// <param name="SpeedMinKmh">Slower balls are shown as still.</param>
+/// <param name="SpeedGapSeconds">Longer without a measurement, the speed is unknown.</param>
+/// <param name="SpeedSettleSeconds">After such a gap, how long the speed stays unknown once the ball is measured again.</param>
 public sealed record TrackerOptions(
     [property: JsonRequired] double BallHeight,
     [property: JsonRequired] double CameraHeight,
@@ -28,8 +32,14 @@ public sealed record TrackerOptions(
     double RodFitTolerance = 0.012,
     double RodMaxSpeed = 5.0,
     double RodMaxHoldSeconds = 0.5,
-    double RodSmoothingSeconds = 0.005)
+    double RodSmoothingSeconds = 0.005,
+    double SpeedSmoothingSeconds = 0.01,
+    double SpeedMinKmh = 1.0,
+    double SpeedGapSeconds = 0.05,
+    double SpeedSettleSeconds = 0.02)
 {
+    public BallSpeedOptions Speed => new(SpeedSmoothingSeconds, SpeedMinKmh, SpeedGapSeconds, SpeedSettleSeconds);
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         ReadCommentHandling = JsonCommentHandling.Skip,

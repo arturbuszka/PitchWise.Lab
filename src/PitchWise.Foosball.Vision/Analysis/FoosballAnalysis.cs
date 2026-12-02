@@ -113,7 +113,7 @@ public static class FoosballAnalysis
         using var source = new VideoFileFrameSource(video);
         var calibration = TableCalibration.Load(configs.Calibration, new Size(source.Width, source.Height), table);
         var ballTracker = new BallTracker(calibration, FoosballEngineConfig.Load(configs.Engine, table), options);
-        var ballOverlay = new TrackOverlay(ballTracker, options.TrailSeconds);
+        var ballOverlay = new TrackOverlay(ballTracker, options.TrailSeconds, new BallSpeedMeter(options.Speed));
         var rodTracker = new RodTracker(calibration, options);
         var rodOverlay = new RodOverlay(new HeightProjection(calibration, options), options.RodHeight);
 

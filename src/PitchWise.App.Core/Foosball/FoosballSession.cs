@@ -18,13 +18,14 @@ public sealed class FoosballSession
     private readonly double[] _times;
 
     private FoosballSession(string videoPath, HeightProjection projection, TrackerOptions tracker,
-        IReadOnlyList<FrameObservation> observations, IReadOnlyList<BallState> balls)
+        IReadOnlyList<FrameObservation> observations, IReadOnlyList<BallState> balls, IReadOnlyList<double?> speeds)
     {
         VideoPath = videoPath;
         Projection = projection;
         Tracker = tracker;
         Observations = observations;
         Balls = balls;
+        Speeds = speeds;
         _times = observations.Select(o => o.TimestampSeconds).ToArray();
     }
 
@@ -35,6 +36,9 @@ public sealed class FoosballSession
 
     /// <summary>The engine's ball, one per observation.</summary>
     public IReadOnlyList<BallState> Balls { get; }
+
+    /// <summary>Ball speed in km/h as <see cref="BallSpeedMeter"/> gives it, one per observation; null when unknown.</summary>
+    public IReadOnlyList<double?> Speeds { get; }
 
     public TableModel Table => Projection.Table;
 
@@ -52,7 +56,9 @@ public sealed class FoosballSession
         var observations = WorldStateReplay.ReadObservations(In(AnalysisFolder.WorldStateFile)).ToList();
         var builder = new WorldStateBuilder(engine);
         var balls = observations.Select(o => builder.Add(o).Ball).ToList();
-        return new FoosballSession(info.Video, new HeightProjection(calibration, tracker), tracker, observations, balls);
+        var meter = new BallSpeedMeter(tracker.Speed);
+        var speeds = balls.Select((b, i) => meter.Step(b, observations[i].TimestampSeconds)).ToList();
+        return new FoosballSession(info.Video, new HeightProjection(calibration, tracker), tracker, observations, balls, speeds);
     }
 
     /// <summary>

@@ -60,7 +60,11 @@ public sealed class FoosballOverlay
                 Cv2.Circle(image, Pixel(p.X, p.Y, session.Tracker.RodHeight), 9, TeamColor(p.Team), 2);
         if (options.Trail) DrawTrail(image, index);
         if (options.Ball && ball.Confidence > 0)
-            Cv2.Circle(image, Pixel(ball.X, ball.Y, session.Tracker.BallHeight), 11, BallColor(ball), 2);
+        {
+            var at = Pixel(ball.X, ball.Y, session.Tracker.BallHeight);
+            Cv2.Circle(image, at, 11, BallColor(ball), 2);
+            if (session.Speeds[index] is double kmh) DrawSpeed(image, at, kmh, BallColor(ball));
+        }
         if (options.MiniTable) DrawMiniTable(image, observation, ball);
     }
 
@@ -85,6 +89,14 @@ public sealed class FoosballOverlay
             if (previous is { } to) Cv2.Line(image, p, to, BallColor(b), 2);
             previous = p;
         }
+    }
+
+    private static void DrawSpeed(Mat image, Point ball, double kmh, Scalar color)
+    {
+        var text = $"{kmh:0.0} km/h";
+        var at = ball + new Point(16, -16);
+        Cv2.PutText(image, text, at, HersheyFonts.HersheySimplex, 0.8, Scalar.Black, 5);
+        Cv2.PutText(image, text, at, HersheyFonts.HersheySimplex, 0.8, color, 2);
     }
 
     private void DrawMiniTable(Mat image, FrameObservation observation, BallState ball)

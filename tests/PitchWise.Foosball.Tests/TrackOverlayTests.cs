@@ -55,6 +55,18 @@ public class TrackOverlayTests
         Assert.Equal(default, found.At<Vec3b>(300, 500)); // no line from before it was lost
     }
 
+    [Fact]
+    public void SpeedIsWrittenNextToTheBallOnlyWithAMeter()
+    {
+        using var plain = Draw(new TrackOverlay(_tracker, 0.5), 400, 0, predicted: false);
+        using var withSpeed = Draw(new TrackOverlay(_tracker, 0.5, new BallSpeedMeter(new(0.03, 1.0, 0.05, 0))), 400, 0, predicted: false);
+
+        using var label = new Mat(withSpeed, new Rect(416, 240, 150, 40)).CvtColor(ColorConversionCodes.BGR2GRAY);
+        using var empty = new Mat(plain, new Rect(416, 240, 150, 40)).CvtColor(ColorConversionCodes.BGR2GRAY);
+        Assert.True(Cv2.CountNonZero(label) > 50);
+        Assert.Equal(0, Cv2.CountNonZero(empty));
+    }
+
     private Mat Draw(TrackOverlay overlay, double pixelX, double ms, bool predicted, double confidence = 0.9)
     {
         var image = new Mat(600, 800, MatType.CV_8UC3, Scalar.Black);

@@ -15,5 +15,16 @@
   "rodFitTolerance": 0.012,
   "rodMaxSpeed": 5.0,
   "rodMaxHoldSeconds": 0.5,
-  "rodSmoothingSeconds": 0.005
+  "rodSmoothingSeconds": 0.005,
+
+  // Ball speed on review videos (step 4.2). A shot crosses the table in tens of milliseconds: at 0.03 s
+  // the peaks on films 4 and 5 were 5-20% under a hand measurement, at 0.01 s within 7%, and a resting
+  // ball still reads 0. Below the minimum, detector jitter on a resting ball reads as speed.
+  // See docs/foosball/speed.md.
+  "speedSmoothingSeconds": 0.01,
+  "speedMinKmh": 1.0,
+  // After a gap in the measurements the filter's speed is a guess: a ball stuck to the wrong figure jumps to
+  // the real one and reads as a fast shot. Unknown during the gap and while the filter settles after it.
+  "speedGapSeconds": 0.05,
+  "speedSettleSeconds": 0.02
 }

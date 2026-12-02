@@ -217,10 +217,13 @@ Do tego czasu dane zbieramy na stole testowym.
   - Gotowe, gdy: suma posiadania obu graczy ≈ czas z widoczną piłką, wynik w `result.json`.
   - Wynik: posiadanie strefowe, gracze razem 87% (film 5) i 83% (film 4) czasu z widoczną piłką, reszta sporna
     lub luźna. Progi i ograniczenia: `possession.md`.
-- [ ] **4.2 Prędkość piłki**
+- [x] **4.2 Prędkość piłki**
   - Cel: dane do „najszybszego strzału”.
   - Zakres: prędkość z filtra, wygładzona, w km/h.
   - Gotowe, gdy: na nakładce prędkość, wartości zgodne z ręcznym pomiarem na kilku strzałach.
+  - Wynik: `BallSpeedMeter`, napis przy piłce w `render.mp4` i w App. Na filmach 4 i 5 szczyty w ±7% pomiaru
+    ręcznego (1 z 12 −12%, przy odbiciu), ale tylko do ~8 km/h. Mocne strzały do sprawdzenia na nowym nagraniu
+    (`speed.md`).
 - [ ] **4.3 Reguła: strzał**
   - Cel: zdarzenie strzału z prędkością i autorem.
   - Zakres: nagły wzrost prędkości po kontakcie z drążkiem gracza, kierunek ku bramce rywala.

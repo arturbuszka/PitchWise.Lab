@@ -50,6 +50,12 @@ public sealed class FoosballSessionTests : IDisposable
         Assert.False(session.Balls[5].Interpolated);
         Assert.True(session.Balls[12].Interpolated); // hidden frames are predicted
         Assert.Equal(0.1 + 12 * 0.004, session.Balls[12].X, 0.003);
+
+        // 4 mm per frame at 240 fps is 3.46 km/h; unknown while the filter settles, kept through the short gap
+        Assert.Equal(24, session.Speeds.Count);
+        Assert.Null(session.Speeds[0]);
+        Assert.Equal(3.46, session.Speeds[9]!.Value, 0.5);
+        Assert.Equal(3.46, session.Speeds[12]!.Value, 0.5);
     }
 
     [Fact]
