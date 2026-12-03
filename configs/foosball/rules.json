@@ -1,0 +1,20 @@
+// Foosball rules (step 4.3), km/h and seconds. Speeds are the smoothed ones from BallSpeedMeter, whose
+// settings stay in tracker.json. Starting values, to be tuned on film 5 in step 4.3c.
+{
+  "shot": {
+    // A kick: the speed grows by minGainKmh within riseSeconds and reaches minKmh. Slow play on films 4
+    // and 5 peaks at ~8 km/h, a ball rolling on after a touch at 1-2 km/h.
+    "minKmh": 3.0,
+    "minGainKmh": 2.0,
+    "riseSeconds": 0.05,
+    // Possession is by zone and switches to the next figure as the ball leaves, so the author is the
+    // owner up to this long before the rise.
+    "ownerLookbackSeconds": 0.1,
+    // At the peak, at least this share of the speed along the table toward the rival's goal (0.5 = within 60°).
+    "minTowardGoal": 0.5,
+    // The smoothed speed of a kick peaks within a few frames; the peak is the shot's km/h.
+    "peakSeconds": 0.05,
+    // No second shot until the ball drops below minKmh or this long after the start.
+    "cooldownSeconds": 0.3
+  }
+}
