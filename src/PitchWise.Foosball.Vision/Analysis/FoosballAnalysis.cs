@@ -10,14 +10,15 @@ using PitchWise.Foosball.Vision.Tracking;
 namespace PitchWise.Foosball.Vision.Analysis;
 
 /// <summary>Config files one analysis is made with.</summary>
-public sealed record AnalysisConfigs(string Calibration, string Table, string Engine, string Tracker)
+public sealed record AnalysisConfigs(string Calibration, string Table, string Engine, string Tracker, string Rules)
 {
-    /// <summary>The table, engine and tracker configs of a <c>configs/foosball</c> folder.</summary>
+    /// <summary>The table, engine, tracker and rules configs of a <c>configs/foosball</c> folder.</summary>
     public static AnalysisConfigs FromDirectory(string configDirectory, string calibration) => new(
         calibration,
         Path.Combine(configDirectory, "table.json"),
         Path.Combine(configDirectory, "engine.json"),
-        Path.Combine(configDirectory, "tracker.json"));
+        Path.Combine(configDirectory, "tracker.json"),
+        Path.Combine(configDirectory, "rules.json"));
 }
 
 /// <param name="Processed">Frames analysed so far.</param>
@@ -74,17 +75,28 @@ public static class FoosballAnalysis
     {
         Directory.CreateDirectory(folder);
         File.Delete(Path.Combine(folder, AnalysisFolder.SessionFile));
+        File.Delete(Path.Combine(folder, AnalysisFolder.ResultFile));
+        File.Delete(Path.Combine(folder, AnalysisFolder.HeatmapFile));
         var render = Path.Combine(folder, AnalysisFolder.RenderFile);
         File.Delete(render); // one from an earlier run would no longer match world_state.jsonl
 
-        var summary = Run(video, writeRender ? render : null, Path.Combine(folder, AnalysisFolder.WorldStateFile),
+        var worldState = Path.Combine(folder, AnalysisFolder.WorldStateFile);
+        var summary = Run(video, writeRender ? render : null, worldState,
             configs, detector, stride, maxFrames, onFrame, cancellation, frameInterval);
+
+        var table = TableModel.Load(configs.Table);
+        var heatmap = HeatmapOptions.Load(configs.Rules);
+        var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(configs.Engine, table), table,
+            ShotOptions.Load(configs.Rules), GoalOptions.Load(configs.Rules), heatmap, TrackerOptions.Load(configs.Tracker).Speed);
+        result.Save(Path.Combine(folder, AnalysisFolder.ResultFile));
+        HeatmapImage.Save(result, table, heatmap, Path.Combine(folder, AnalysisFolder.HeatmapFile));
 
         // Snapshots, so the folder still describes this run after the configs in the repo change.
         File.Copy(configs.Calibration, Path.Combine(folder, AnalysisFolder.CalibrationFile), overwrite: true);
         File.Copy(configs.Table, Path.Combine(folder, AnalysisFolder.TableFile), overwrite: true);
         File.Copy(configs.Engine, Path.Combine(folder, AnalysisFolder.EngineFile), overwrite: true);
         File.Copy(configs.Tracker, Path.Combine(folder, AnalysisFolder.TrackerFile), overwrite: true);
+        File.Copy(configs.Rules, Path.Combine(folder, AnalysisFolder.RulesFile), overwrite: true);
         new AnalysisFolder(Path.GetFullPath(video)).Save(folder);
         return summary;
     }
@@ -107,7 +119,7 @@ public static class FoosballAnalysis
         using var source = new VideoFileFrameSource(video);
         var calibration = TableCalibration.Load(configs.Calibration, new Size(source.Width, source.Height), table);
         var ballTracker = new BallTracker(calibration, FoosballEngineConfig.Load(configs.Engine, table), options);
-        var ballOverlay = new TrackOverlay(ballTracker, options.TrailSeconds);
+        var ballOverlay = new TrackOverlay(ballTracker, options.TrailSeconds, new BallSpeedMeter(options.Speed));
         var rodTracker = new RodTracker(calibration, options);
         var rodOverlay = new RodOverlay(new HeightProjection(calibration, options), options.RodHeight);
 

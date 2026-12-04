@@ -11,12 +11,17 @@ public sealed record AnalysisFolder(string Video)
 {
     public const string SessionFile = "session.json";
     public const string WorldStateFile = "world_state.jsonl";
+    /// <summary>Statistics from <see cref="WorldStateFile"/>, see <see cref="FoosballResult"/>.</summary>
+    public const string ResultFile = "result.json";
     /// <summary>The recording with the overlay, for watching outside the App; optional, the App draws its own.</summary>
     public const string RenderFile = "render.mp4";
+    /// <summary>The ball heatmap of <see cref="ResultFile"/> as a picture of the field from above.</summary>
+    public const string HeatmapFile = "heatmap.png";
     public const string CalibrationFile = "calibration.json";
     public const string TableFile = "table.json";
     public const string EngineFile = "engine.json";
     public const string TrackerFile = "tracker.json";
+    public const string RulesFile = "rules.json";
 
     /// <summary>Where the analysis of a recording goes by default: beside it, as <c>film.foosball/</c>.</summary>
     public static string ForVideo(string video) => Path.ChangeExtension(Path.GetFullPath(video), ".foosball");

@@ -1,0 +1,14 @@
+czas;gracz;drążek;wynik;liczyć;opis
+9.0;R;atak;nietrafiony;tak;niezbyt mocny, ale bardzo niecelny: w bandę z bramką, dużo wyżej
+12.0;R;atak;nietrafiony;tak;jak 9.0
+15.0;R;atak;nietrafiony;tak;jak 9.0
+20.0;L;pomoc;gol;tak;wpada czysto, nie najmocniejszy strzał
+32.0;R;pomoc;gol;tak;wpada czysto, nie najmocniejszy strzał
+59.0;L;pomoc;nietrafiony;tak;nietrafiony strzał
+69.0;R;pomoc;zablokowany;nie;mocny, ale odbija się od razu od drążka pomocników L
+73.0;R;pomoc;zablokowany;?;leci w światło bramki i odbija się od drążków po drodze – strzał czy wyprowadzenie akcji
+78.0;R;pomoc;zablokowany;nie;jak 69.0
+95.0;L;atak;nietrafiony;tak;bardzo koślawy, w stronę bramki, ale nie w światło – odbija się od krótkiej bandy
+99.0;R;pomoc;gol;tak;wpada czysto
+104.0;L;pomoc;nietrafiony;tak;mocny strzał w światło bramki, nietrafiony
+126.0;L;pomoc;gol;tak;nie najmocniejszy

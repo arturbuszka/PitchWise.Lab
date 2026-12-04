@@ -1,6 +1,7 @@
 using OpenCvSharp;
 using PitchWise.Engine;
 using PitchWise.Foosball;
+using PitchWise.Foosball.Vision.Analysis;
 
 namespace PitchWise.App.Core.Foosball;
 
@@ -10,7 +11,8 @@ public sealed record FoosballOverlayOptions(
     bool Trail = true,
     bool Figures = true,
     bool Table = true,
-    bool MiniTable = true);
+    bool MiniTable = true,
+    bool Heatmap = false);
 
 /// <summary>
 /// Draws one foosball frame's state onto the image: table outline, figures, the engine's ball with
@@ -23,6 +25,8 @@ public sealed class FoosballOverlay
     private static readonly Scalar TeamAColor = new(255, 160, 0); // blue: Left
     private static readonly Scalar TeamBColor = new(0, 0, 230); // red: Right
     private static readonly Scalar TableColor = new(0, 255, 255);
+    private static readonly Scalar FieldColor = new(40, 90, 40);
+    private static readonly Scalar HeatmapEmptyColor = new(48, 48, 48); // as in heatmap.png
 
     private const int MiniTableLength = 300; // pixels along the table's length
     private const int MiniTableMargin = 12;
@@ -35,6 +39,9 @@ public sealed class FoosballOverlay
     private readonly bool _flipX;
     private readonly bool _flipY;
 
+    /// <summary>Colours of the whole match's heatmap, from the session's result; null without one.</summary>
+    private readonly Scalar?[][]? _heatmap;
+
     public FoosballOverlay(FoosballSession session)
     {
         this.session = session;
@@ -46,6 +53,7 @@ public sealed class FoosballOverlay
         _lengthIsHorizontal = Math.Abs(alongX.X) >= Math.Abs(alongX.Y);
         _flipX = (_lengthIsHorizontal ? alongX.X : alongX.Y) < 0;
         _flipY = (_lengthIsHorizontal ? alongY.Y : alongY.X) < 0;
+        if (session.Result is { } result) _heatmap = HeatmapImage.CellColours(result.Heatmap);
     }
 
     public void Draw(Mat image, int index, FoosballOverlayOptions options)
@@ -60,8 +68,12 @@ public sealed class FoosballOverlay
                 Cv2.Circle(image, Pixel(p.X, p.Y, session.Tracker.RodHeight), 9, TeamColor(p.Team), 2);
         if (options.Trail) DrawTrail(image, index);
         if (options.Ball && ball.Confidence > 0)
-            Cv2.Circle(image, Pixel(ball.X, ball.Y, session.Tracker.BallHeight), 11, BallColor(ball), 2);
-        if (options.MiniTable) DrawMiniTable(image, observation, ball);
+        {
+            var at = Pixel(ball.X, ball.Y, session.Tracker.BallHeight);
+            Cv2.Circle(image, at, 11, BallColor(ball), 2);
+            if (session.Speeds[index] is double kmh) DrawSpeed(image, at, kmh, BallColor(ball));
+        }
+        if (options.MiniTable) DrawMiniTable(image, observation, ball, options.Heatmap ? _heatmap : null);
     }
 
     private void DrawTable(Mat image)
@@ -87,7 +99,16 @@ public sealed class FoosballOverlay
         }
     }
 
-    private void DrawMiniTable(Mat image, FrameObservation observation, BallState ball)
+    private static void DrawSpeed(Mat image, Point ball, double kmh, Scalar color)
+    {
+        var text = $"{kmh:0.0} km/h";
+        var at = ball + new Point(16, -16);
+        Cv2.PutText(image, text, at, HersheyFonts.HersheySimplex, 0.8, Scalar.Black, 5);
+        Cv2.PutText(image, text, at, HersheyFonts.HersheySimplex, 0.8, color, 2);
+    }
+
+    /// <param name="heatmap">Drawn as the field when given, cell by cell through the same turn as everything else.</param>
+    private void DrawMiniTable(Mat image, FrameObservation observation, BallState ball, Scalar?[][]? heatmap)
     {
         var t = session.Table;
         var scale = MiniTableLength / t.Length;
@@ -104,7 +125,8 @@ public sealed class FoosballOverlay
                 : new Point(origin.X + across, origin.Y + along);
         }
 
-        Cv2.Rectangle(image, new Rect(origin, size), new Scalar(40, 90, 40), -1);
+        Cv2.Rectangle(image, new Rect(origin, size), heatmap is null ? FieldColor : HeatmapEmptyColor, -1);
+        if (heatmap is not null) DrawHeatmap(image, heatmap, At);
         Cv2.Rectangle(image, new Rect(origin, size), Scalar.White, 1);
         var g0 = (t.Width - t.GoalWidth) / 2;
         Cv2.Line(image, At(0, g0), At(0, g0 + t.GoalWidth), TeamAColor, 3);
@@ -115,6 +137,22 @@ public sealed class FoosballOverlay
             Cv2.Circle(image, At(p.X, p.Y), 4, TeamColor(p.Team), -1);
         if (ball.Confidence > 0)
             Cv2.Circle(image, At(ball.X, ball.Y), 5, BallColor(ball), -1);
+    }
+
+    private void DrawHeatmap(Mat image, Scalar?[][] colours, Func<double, double, Point> at)
+    {
+        var t = session.Table;
+        var cell = session.Result!.Heatmap.CellSize;
+        for (var r = 0; r < colours.Length; r++)
+        for (var c = 0; c < colours[r].Length; c++)
+        {
+            if (colours[r][c] is not Scalar colour) continue;
+            // The last row may stick out past the field.
+            var a = at(c * cell, r * cell);
+            var b = at(Math.Min((c + 1) * cell, t.Length), Math.Min((r + 1) * cell, t.Width));
+            Cv2.Rectangle(image, new Point(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y)),
+                new Point(Math.Max(a.X, b.X) - 1, Math.Max(a.Y, b.Y) - 1), colour, -1);
+        }
     }
 
     private Point Pixel(double x, double y, double height)

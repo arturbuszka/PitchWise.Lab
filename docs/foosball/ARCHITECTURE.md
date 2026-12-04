@@ -145,6 +145,12 @@ Do tego czasu dane zbieramy na stole testowym.
   - Cel: wiedzieć, gdzie model zawodzi, zanim zbudujemy na nim resztę.
   - Zakres: recall piłki osobno dla: piłka swobodna, szybki strzał, częściowe zasłonięcie.
   - Gotowe, gdy: tabela wyników w `docs/foosball/eval.md` i decyzja: wystarczy / dooznaczyć dane.
+- [ ] **2.4 Klasa `hand`**
+  - Cel: reguły pomijają chwile, gdy ktoś przenosi piłkę ręką (w 4.3 ręka dawała fałszywe strzały; na razie
+    odcina je heurystyka ostrego narastania prędkości, `shots.md`).
+  - Zakres: dooznaczenie rąk na obecnych klatkach (plus klatki z rękami z filmów 4 i 5), dotrenowanie od `best-v4.pt`
+    z trzema klasami, eksport do ONNX 1280×736, detektor zwraca ręce, a informacja „ręka nad stołem” trafia do reguł (jak, do ustalenia: `FrameObservation` jest w Engine).
+  - Gotowe, gdy: recall piłki i figurek nie gorszy niż v4 (`eval.md`), ręce wykrywane na filmach 4 i 5.
 
 ### Etap 3 — Vision na nagraniach
 
@@ -211,30 +217,52 @@ Do tego czasu dane zbieramy na stole testowym.
 
 ### Etap 4 — Reguły i statystyki
 
-- [ ] **4.1 Posiadanie per drążek i gracz**
+- [x] **4.1 Posiadanie per drążek i gracz**
   - Cel: pierwsza statystyka z Engine.
   - Zakres: `PossessionTracker` na wirtualnych zawodnikach, dostrojone parametry.
   - Gotowe, gdy: suma posiadania obu graczy ≈ czas z widoczną piłką, wynik w `result.json`.
-- [ ] **4.2 Prędkość piłki**
+  - Wynik: posiadanie strefowe, gracze razem 87% (film 5) i 83% (film 4) czasu z widoczną piłką, reszta sporna
+    lub luźna. Progi i ograniczenia: `possession.md`.
+- [x] **4.2 Prędkość piłki**
   - Cel: dane do „najszybszego strzału”.
   - Zakres: prędkość z filtra, wygładzona, w km/h.
   - Gotowe, gdy: na nakładce prędkość, wartości zgodne z ręcznym pomiarem na kilku strzałach.
-- [ ] **4.3 Reguła: strzał**
+  - Wynik: `BallSpeedMeter`, napis przy piłce w `render.mp4` i w App. Na filmach 4 i 5 szczyty w ±7% pomiaru
+    ręcznego (1 z 12 −12%, przy odbiciu), ale tylko do ~8 km/h. Mocne strzały do sprawdzenia na nowym nagraniu
+    (`speed.md`).
+- [x] **4.3 Reguła: strzał**
   - Cel: zdarzenie strzału z prędkością i autorem.
   - Zakres: nagły wzrost prędkości po kontakcie z drążkiem gracza, kierunek ku bramce rywala.
   - Gotowe, gdy: na oznaczonym fragmencie wykryte strzały zgadzają się z ręcznie policzonymi.
-- [ ] **4.4 Reguła: gol z obrazu**
+  - Wynik: `ShotRule` ze strzałem, autorem, km/h i wynikiem (OnTarget, Wide, Blocked) w `result.json`. Na
+    filmach 5 i 4 trafione 6 z 7 i 6 z 10, fałszywe 2 i 1, wynik zgodny 3 z 6 i 6 z 6. Przegapione to słabe strzały
+    poniżej 3 km/h. Sprawdzianem będzie nowe nagranie normalnej gry (`shots.md`).
+- [x] **4.4 Reguła: gol z obrazu**
   - Cel: gol bez czujników (na nagraniach) i późniejsze potwierdzenie IR.
   - Zakres: piłka znika w strefie bramki po strzale.
   - Gotowe, gdy: wszystkie gole z nagrań wykryte, zero fałszywych.
+  - Wynik: `GoalRule` z wynikiem meczu, czasem i autorem (strzał z 4.3) w `result.json`. Na tym stole piłka po golu
+    leży widoczna w kieszeni bramki, więc gol to piłka za linią w świetle bramki, która przez 0,3 s nie wróciła na
+    stół. Na filmach 4 i 5 wykryte 6 z 6 goli, 0 fałszywych (piłka nad bramką odrzucona), autor zgodny 6 z 6.
+    Stół w barze (piłka znika) i potwierdzenie IR do sprawdzenia (`goals.md`).
 - [ ] **4.5 Reguła: podanie między drążkami**
   - Cel: dodatkowa statystyka.
   - Zakres: zmiana posiadania między drążkami tego samego gracza.
   - Gotowe, gdy: zdarzenia widoczne w `result.json` i zgodne z nagraniem.
-- [ ] **4.6 Mapa cieplna i podsumowanie meczu**
+- [x] **4.6 Mapa cieplna i podsumowanie meczu**
   - Cel: pełny `result.json` dla meczu.
   - Zakres: mapa cieplna piłki, statystyki per gracz.
   - Gotowe, gdy: komenda `foosball analyze` daje komplet plików jak `analyze`.
+  - Wynik: `heatmap` (czas zmierzonej piłki w komórkach 15 mm i udział połów) i `players` (gole, strzały,
+    posiadanie, połowa per gracz) w `result.json`, `heatmap.png` w folderze analizy, tabelka w CLI. Na filmach 4 i 5
+    piłka trzyma się jednej bandy, prawdopodobnie przez przechylony stół (`heatmap.md`).
+- [x] **4.6c Mapa cieplna w PitchWise.App**
+  - Cel: zobaczyć mapę i podsumowanie meczu tam, gdzie ogląda się analizę.
+  - Zakres: warstwa „mapa cieplna” na widoku stołu z góry, z `result.json`; podsumowanie per gracz obok.
+  - Gotowe, gdy: mapa filmu 5 widoczna w App i zgodna z `heatmap.png`.
+  - Wynik: przełącznik „Heatmap” rysuje mapę całego meczu jako tło minimapy (obróconej jak stół na wideo, więc
+    względem `heatmap.png` film 5 jest obrócony o 180°), a pod tytułem jest linia z podsumowaniem L / R. Folder bez
+    aktualnego `result.json` ma przełącznik wyłączony i podpowiedź, żeby uruchomić `foosball stats`.
 
 ### Etap 5 — Sprzęt
 
