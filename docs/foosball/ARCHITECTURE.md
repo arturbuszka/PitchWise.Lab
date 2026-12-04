@@ -146,7 +146,8 @@ Do tego czasu dane zbieramy na stole testowym.
   - Zakres: recall piłki osobno dla: piłka swobodna, szybki strzał, częściowe zasłonięcie.
   - Gotowe, gdy: tabela wyników w `docs/foosball/eval.md` i decyzja: wystarczy / dooznaczyć dane.
 - [ ] **2.4 Klasa `hand`**
-  - Cel: reguły pomijają chwile, gdy ktoś przenosi piłkę ręką (w 4.3 ręka dawała fałszywe strzały).
+  - Cel: reguły pomijają chwile, gdy ktoś przenosi piłkę ręką (w 4.3 ręka dawała fałszywe strzały; na razie
+    odcina je heurystyka ostrego narastania prędkości, `shots.md`).
   - Zakres: dooznaczenie rąk na obecnych klatkach (plus klatki z rękami z filmów 4 i 5), dotrenowanie od `best-v4.pt`
     z trzema klasami, eksport do ONNX 1280×736, detektor zwraca ręce, a informacja „ręka nad stołem” trafia do reguł (jak, do ustalenia: `FrameObservation` jest w Engine).
   - Gotowe, gdy: recall piłki i figurek nie gorszy niż v4 (`eval.md`), ręce wykrywane na filmach 4 i 5.
@@ -229,10 +230,13 @@ Do tego czasu dane zbieramy na stole testowym.
   - Wynik: `BallSpeedMeter`, napis przy piłce w `render.mp4` i w App. Na filmach 4 i 5 szczyty w ±7% pomiaru
     ręcznego (1 z 12 −12%, przy odbiciu), ale tylko do ~8 km/h. Mocne strzały do sprawdzenia na nowym nagraniu
     (`speed.md`).
-- [ ] **4.3 Reguła: strzał**
+- [x] **4.3 Reguła: strzał**
   - Cel: zdarzenie strzału z prędkością i autorem.
   - Zakres: nagły wzrost prędkości po kontakcie z drążkiem gracza, kierunek ku bramce rywala.
   - Gotowe, gdy: na oznaczonym fragmencie wykryte strzały zgadzają się z ręcznie policzonymi.
+  - Wynik: `ShotRule` ze strzałem, autorem, km/h i wynikiem (OnTarget, Wide, Blocked) w `result.json`. Na
+    filmach 5 i 4 trafione 6 z 7 i 6 z 10, fałszywe 2 i 1, wynik zgodny 3 z 6 i 6 z 6. Przegapione to słabe strzały
+    poniżej 3 km/h. Sprawdzianem będzie nowe nagranie normalnej gry (`shots.md`).
 - [ ] **4.4 Reguła: gol z obrazu**
   - Cel: gol bez czujników (na nagraniach) i późniejsze potwierdzenie IR.
   - Zakres: piłka znika w strefie bramki po strzale.
