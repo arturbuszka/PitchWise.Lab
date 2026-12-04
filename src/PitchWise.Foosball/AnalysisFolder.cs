@@ -15,6 +15,8 @@ public sealed record AnalysisFolder(string Video)
     public const string ResultFile = "result.json";
     /// <summary>The recording with the overlay, for watching outside the App; optional, the App draws its own.</summary>
     public const string RenderFile = "render.mp4";
+    /// <summary>The ball heatmap of <see cref="ResultFile"/> as a picture of the field from above.</summary>
+    public const string HeatmapFile = "heatmap.png";
     public const string CalibrationFile = "calibration.json";
     public const string TableFile = "table.json";
     public const string EngineFile = "engine.json";

@@ -49,7 +49,7 @@ public sealed class FoosballAnalysisTests : IDisposable
         Assert.Equal(1.0, progress[^1].Fraction);
         foreach (var file in new[] { AnalysisFolder.SessionFile, AnalysisFolder.WorldStateFile, AnalysisFolder.ResultFile, AnalysisFolder.RenderFile,
                      AnalysisFolder.CalibrationFile, AnalysisFolder.TableFile, AnalysisFolder.EngineFile, AnalysisFolder.TrackerFile,
-                     AnalysisFolder.RulesFile })
+                     AnalysisFolder.RulesFile, AnalysisFolder.HeatmapFile })
             Assert.True(File.Exists(Path.Combine(folder, file)), file);
         Assert.Equal(Path.GetFullPath(_video), AnalysisFolder.Load(folder).Video);
         Assert.Equal(Frames, WorldStateReplay.ReadObservations(Path.Combine(folder, AnalysisFolder.WorldStateFile)).Count());

@@ -5,13 +5,14 @@ namespace PitchWise.Foosball;
 
 /// <summary>The grid of the ball heatmap, read from the <c>heatmap</c> section of <c>rules.json</c>.</summary>
 /// <param name="CellSize">Side of one square cell, in metres.</param>
-public sealed record HeatmapOptions([property: JsonRequired] double CellSize)
+/// <param name="PixelsPerMetre">Scale of <c>heatmap.png</c>.</param>
+public sealed record HeatmapOptions([property: JsonRequired] double CellSize, [property: JsonRequired] double PixelsPerMetre)
 {
     public static HeatmapOptions Load(string path)
     {
         var options = RulesFile.Load(path).Heatmap;
-        if (options.CellSize <= 0)
-            throw new InvalidDataException($"{path}: heatmap cellSize must be positive, got {options.CellSize}");
+        if (options.CellSize <= 0 || options.PixelsPerMetre <= 0)
+            throw new InvalidDataException($"{path}: heatmap cellSize and pixelsPerMetre must be positive");
         return options;
     }
 }

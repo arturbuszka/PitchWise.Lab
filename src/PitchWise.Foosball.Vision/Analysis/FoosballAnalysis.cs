@@ -76,6 +76,7 @@ public static class FoosballAnalysis
         Directory.CreateDirectory(folder);
         File.Delete(Path.Combine(folder, AnalysisFolder.SessionFile));
         File.Delete(Path.Combine(folder, AnalysisFolder.ResultFile));
+        File.Delete(Path.Combine(folder, AnalysisFolder.HeatmapFile));
         var render = Path.Combine(folder, AnalysisFolder.RenderFile);
         File.Delete(render); // one from an earlier run would no longer match world_state.jsonl
 
@@ -84,9 +85,11 @@ public static class FoosballAnalysis
             configs, detector, stride, maxFrames, onFrame, cancellation, frameInterval);
 
         var table = TableModel.Load(configs.Table);
-        FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(configs.Engine, table), table,
-                ShotOptions.Load(configs.Rules), GoalOptions.Load(configs.Rules), HeatmapOptions.Load(configs.Rules), TrackerOptions.Load(configs.Tracker).Speed)
-            .Save(Path.Combine(folder, AnalysisFolder.ResultFile));
+        var heatmap = HeatmapOptions.Load(configs.Rules);
+        var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(configs.Engine, table), table,
+            ShotOptions.Load(configs.Rules), GoalOptions.Load(configs.Rules), heatmap, TrackerOptions.Load(configs.Tracker).Speed);
+        result.Save(Path.Combine(folder, AnalysisFolder.ResultFile));
+        HeatmapImage.Save(result, table, heatmap, Path.Combine(folder, AnalysisFolder.HeatmapFile));
 
         // Snapshots, so the folder still describes this run after the configs in the repo change.
         File.Copy(configs.Calibration, Path.Combine(folder, AnalysisFolder.CalibrationFile), overwrite: true);

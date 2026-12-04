@@ -12,7 +12,7 @@ public sealed class BallHeatmapTests : IDisposable
     private readonly string _dir = Directory.CreateTempSubdirectory("foosball-heatmap-").FullName;
     private int _frame;
 
-    public BallHeatmapTests() => _map = new BallHeatmap(new HeatmapOptions(0.015), _table);
+    public BallHeatmapTests() => _map = new BallHeatmap(new HeatmapOptions(0.015, 1000), _table);
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 

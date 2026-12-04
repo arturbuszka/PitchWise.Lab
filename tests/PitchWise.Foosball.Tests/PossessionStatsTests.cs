@@ -105,7 +105,8 @@ public sealed class PossessionStatsTests : IDisposable
             shots, new PlayerShots(1, 1, 7.5), new PlayerShots(0, 0, null),
             [new GoalEntry(1.1, TableSide.Left, RodRole.Attack, 1, 7.5), new GoalEntry(3.0, TableSide.Right, null, null, null)],
             new Score(1, 1),
-            new HeatmapReport(0.3, 2, 1, [[1.5, 0.5]], 2.0, 0.75, 0.25));
+            new HeatmapReport(0.3, 2, 1, [[1.5, 0.5]], 2.0, 0.75, 0.25),
+            new Players(new PlayerSummary(1, 1, 1, 7.5, 1.0, 0.5, 0.75), new PlayerSummary(1, 0, 0, null, 0.5, 0.25, 0.25)));
         var path = Path.Combine(_dir, AnalysisFolder.ResultFile);
 
         result.Save(path);
@@ -128,6 +129,8 @@ public sealed class PossessionStatsTests : IDisposable
         Assert.Equal(new Score(1, 1), back.Score);
         Assert.Contains("\"left_half\": 0.75", json);
         Assert.Equal(result.Heatmap.Seconds, back.Heatmap.Seconds);
+        Assert.Contains("\"half_share\"", json);
+        Assert.Equal(result.Players, back.Players);
         Assert.Equal(result.Heatmap with { Seconds = [] }, back.Heatmap with { Seconds = [] });
     }
 
@@ -190,6 +193,12 @@ public sealed class PossessionStatsTests : IDisposable
             (goal.Side, goal.Rod, goal.Figure, goal.ShotKmh));
         Assert.InRange(goal.Seconds, shot.Seconds, shot.Seconds + 0.15); // 0.135 m to the line at 2 m/s
         Assert.Equal(new Score(1, 0), result.Score);
+        // The players block gathers the sections above.
+        var left = result.Players.Left;
+        Assert.Equal((1, 1, 1, (double?)shot.Kmh), (left.Goals, left.Shots, left.OnTarget, left.FastestKmh));
+        Assert.Equal((result.Possession.Left.Seconds, result.Possession.Left.Share, result.Heatmap.LeftHalf),
+            (left.PossessionSeconds, left.PossessionShare, left.HalfShare));
+        Assert.Equal((0, 0, result.Heatmap.RightHalf), (result.Players.Right.Goals, result.Players.Right.Shots, result.Players.Right.HalfShare));
     }
 
     private static HeatmapOptions RepoHeatmap => HeatmapOptions.Load(Path.Combine(AppContext.BaseDirectory, "rules.json"));

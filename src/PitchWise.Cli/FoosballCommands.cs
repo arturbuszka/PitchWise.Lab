@@ -77,8 +77,7 @@ static class FoosballCommands
                 Console.WriteLine($"written: {folder}");
                 var result = FoosballResult.Load(Path.Combine(folder, AnalysisFolder.ResultFile));
                 PrintPossession(result);
-                PrintShots(result);
-                PrintGoals(result);
+                PrintSummary(result);
                 return summary;
             });
     }
@@ -135,15 +134,16 @@ static class FoosballCommands
         }
         var table = TableModel.Load(Path.Combine(folder, AnalysisFolder.TableFile));
         var speed = TrackerOptions.Load(Path.Combine(folder, AnalysisFolder.TrackerFile)).Speed;
+        var heatmap = HeatmapOptions.Load(rulesConfig);
         var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(engineConfig, table), table,
-            ShotOptions.Load(rulesConfig), GoalOptions.Load(rulesConfig), HeatmapOptions.Load(rulesConfig), speed);
+            ShotOptions.Load(rulesConfig), GoalOptions.Load(rulesConfig), heatmap, speed);
         Snapshot(engineConfig, Path.Combine(folder, AnalysisFolder.EngineFile));
         Snapshot(rulesConfig, Path.Combine(folder, AnalysisFolder.RulesFile));
         result.Save(Path.Combine(folder, AnalysisFolder.ResultFile));
+        HeatmapImage.Save(result, table, heatmap, Path.Combine(folder, AnalysisFolder.HeatmapFile));
         PrintPossession(result);
-        PrintShots(result);
-        PrintGoals(result);
-        Console.WriteLine($"written: {Path.Combine(folder, AnalysisFolder.ResultFile)}");
+        PrintSummary(result);
+        Console.WriteLine($"written: {Path.Combine(folder, AnalysisFolder.ResultFile)}, {AnalysisFolder.HeatmapFile}");
         return 0;
     }
 
@@ -153,15 +153,14 @@ static class FoosballCommands
             File.Copy(config, snapshot, overwrite: true);
     }
 
-    private static void PrintShots(FoosballResult result)
+    /// <summary>The <c>players</c> block as a table, then the goals one by one.</summary>
+    private static void PrintSummary(FoosballResult result)
     {
-        string Player(PlayerShots p) => p.FastestKmh is double fastest
-            ? $"{p.Count} ({p.OnTarget} on target), fastest {fastest:F1} km/h" : $"{p.Count}";
-        Console.WriteLine($"shots: Left {Player(result.ShotsLeft)}; Right {Player(result.ShotsRight)}");
-    }
-
-    private static void PrintGoals(FoosballResult result)
-    {
+        Console.WriteLine("player  goals  shots (on target)  fastest     possession      own half");
+        foreach (var (name, p) in new[] { ("Left", result.Players.Left), ("Right", result.Players.Right) })
+            Console.WriteLine($"{name,-6}  {p.Goals,5}  {p.Shots,5} ({p.OnTarget,2})        " +
+                              $"{(p.FastestKmh is double kmh ? $"{kmh,4:F1} km/h" : "   --    "),-10}  " +
+                              $"{p.PossessionSeconds,5:F1} s ({100 * p.PossessionShare,4:F1}%)  {100 * p.HalfShare,5:F1}%");
         Console.WriteLine($"goals: Left {result.Score.Left} - {result.Score.Right} Right");
         foreach (var g in result.Goals)
             Console.WriteLine(g.Rod is RodRole rod

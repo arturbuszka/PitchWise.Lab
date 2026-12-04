@@ -20,6 +20,14 @@ public sealed record GoalEntry(double Seconds, TableSide Side, RodRole? Rod, int
 
 public sealed record Score(int Left, int Right);
 
+/// <summary>One player's match at a glance, gathered from the sections above for programs that show it (TV, App).</summary>
+/// <param name="PossessionShare">Of the time the ball was visible, see <see cref="PossessionReport"/>.</param>
+/// <param name="HalfShare">Of the time in the heatmap, the ball on this player's half: how much they were pressed.</param>
+public sealed record PlayerSummary(int Goals, int Shots, int OnTarget, double? FastestKmh, double PossessionSeconds,
+    double PossessionShare, double HalfShare);
+
+public sealed record Players(PlayerSummary Left, PlayerSummary Right);
+
 /// <param name="OnTarget">Of <paramref name="Count"/>, the ones that reached the goal mouth.</param>
 /// <param name="FastestKmh">Null without a shot.</param>
 public sealed record PlayerShots(int Count, int OnTarget, double? FastestKmh);
@@ -41,7 +49,8 @@ public sealed record FoosballResult(
     PlayerShots ShotsRight,
     IReadOnlyList<GoalEntry> Goals,
     Score Score,
-    HeatmapReport Heatmap)
+    HeatmapReport Heatmap,
+    Players Players)
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -78,11 +87,19 @@ public sealed record FoosballResult(
         var goalList = goals.Goals.Select(g => new GoalEntry(g.Seconds, g.Scorer,
             g.RodIndex is int rod ? table.Rods[rod].Role : null,
             g.FigureId is int figure ? FigureIdentity.FigureOf(figure) : null, g.ShotKmh)).ToList();
+        var possession = stats.Report(frameSeconds);
+        var (left, right) = (Totals(list, TableSide.Left), Totals(list, TableSide.Right));
+        var score = new Score(goalList.Count(g => g.Side == TableSide.Left), goalList.Count(g => g.Side == TableSide.Right));
+        var heatmapReport = map.Report(frameSeconds);
         return new FoosballResult(CurrentSchemaVersion, header.Fps, header.FrameStride, replay.FramesReplayed * frameSeconds,
-            stats.Report(frameSeconds), list, Totals(list, TableSide.Left), Totals(list, TableSide.Right),
-            goalList, new Score(goalList.Count(g => g.Side == TableSide.Left), goalList.Count(g => g.Side == TableSide.Right)),
-            map.Report(frameSeconds));
+            possession, list, left, right, goalList, score, heatmapReport,
+            new Players(
+                Summary(score.Left, left, possession.Left, heatmapReport.LeftHalf),
+                Summary(score.Right, right, possession.Right, heatmapReport.RightHalf)));
     }
+
+    private static PlayerSummary Summary(int goals, PlayerShots shots, PossessionShare possession, double half) =>
+        new(goals, shots.Count, shots.OnTarget, shots.FastestKmh, possession.Seconds, possession.Share, half);
 
     private static PlayerShots Totals(IReadOnlyList<ShotEntry> shots, TableSide side)
     {

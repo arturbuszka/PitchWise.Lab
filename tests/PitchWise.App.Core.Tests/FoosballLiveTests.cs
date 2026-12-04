@@ -44,7 +44,7 @@ public sealed class FoosballLiveTests : IDisposable
                         "stopSeconds": 0.1, "blockRodDistance": 0.03, "countFirstRodBlocks": false },
               "goal": { "goalLineMargin": 0, "goalMouthMargin": 0.01, "holdSeconds": 0.3, "returnDistance": 0.02,
                         "rearmDistance": 0.1, "scorerSeconds": 1.5 },
-              "heatmap": { "cellSize": 0.015 } }
+              "heatmap": { "cellSize": 0.015, "pixelsPerMetre": 1000 } }
             """);
         File.WriteAllText(AnalysisFolder.CalibrationForVideo(_video),
             """{ "imageWidth": 800, "imageHeight": 600, "corners": [[100,100],[700,100],[700,450],[100,450]] }""");

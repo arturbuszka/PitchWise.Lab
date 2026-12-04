@@ -55,6 +55,8 @@
   "heatmap": {
     // Step 4.6: the measured ball's time per square cell of this side (metres), about half a ball wide; on the
     // test table 39 x 23 cells.
-    "cellSize": 0.015
+    "cellSize": 0.015,
+    // Scale of heatmap.png in the analysis folder: 15 px a cell, ~585 x 342 px on the test table.
+    "pixelsPerMetre": 1000
   }
 }
