@@ -41,7 +41,9 @@ public sealed class FoosballLiveTests : IDisposable
             { "shot": { "minKmh": 3, "minGainKmh": 2, "riseSeconds": 0.05, "ownerLookbackSeconds": 0.1,
                         "minTowardGoal": 0.5, "peakSeconds": 0.05, "cooldownSeconds": 0.3,
                         "outcomeSeconds": 1.5, "goalLineMargin": 0, "goalMouthMargin": 0.01, "stopTowardKmh": 1.0,
-                        "stopSeconds": 0.1, "blockRodDistance": 0.03, "countFirstRodBlocks": false } }
+                        "stopSeconds": 0.1, "blockRodDistance": 0.03, "countFirstRodBlocks": false },
+              "goal": { "goalLineMargin": 0, "goalMouthMargin": 0.01, "holdSeconds": 0.3, "returnDistance": 0.02,
+                        "rearmDistance": 0.1, "scorerSeconds": 1.5 } }
             """);
         File.WriteAllText(AnalysisFolder.CalibrationForVideo(_video),
             """{ "imageWidth": 800, "imageHeight": 600, "corners": [[100,100],[700,100],[700,450],[100,450]] }""");

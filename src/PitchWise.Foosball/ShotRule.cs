@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using PitchWise.Engine;
 
@@ -38,20 +37,9 @@ public sealed record ShotOptions(
     [property: JsonRequired] double BlockRodDistance,
     [property: JsonRequired] bool CountFirstRodBlocks)
 {
-    private sealed record RulesFile([property: JsonRequired] ShotOptions Shot);
-
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-        // A misspelt key would silently drop a threshold.
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-    };
-
     public static ShotOptions Load(string path)
     {
-        var options = (JsonSerializer.Deserialize<RulesFile>(File.ReadAllText(path), JsonOptions)
-            ?? throw new InvalidDataException($"Empty rules config {path}")).Shot;
+        var options = RulesFile.Load(path).Shot;
         if (options.MinKmh <= 0 || options.MinGainKmh <= 0)
             throw new InvalidDataException($"{path}: shot speeds must be positive");
         if (options.RiseSeconds <= 0 || options.PeakSeconds <= 0 || options.OwnerLookbackSeconds < 0 || options.CooldownSeconds < 0)
