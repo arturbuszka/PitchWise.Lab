@@ -8,7 +8,8 @@ public sealed class ShotRuleTests : IDisposable
 
     private static readonly ShotOptions Options = new(MinKmh: 3, MinGainKmh: 2, RiseSeconds: 0.05,
         OwnerLookbackSeconds: 0.1, MinTowardGoal: 0.5, PeakSeconds: 0.05, CooldownSeconds: 0.3,
-        OutcomeSeconds: 0.8, GoalZoneMargin: 0.03, GoalMouthMargin: 0.01, StopTowardKmh: 1.0, BlockRodDistance: 0.03);
+        OutcomeSeconds: 1.5, GoalLineMargin: 0, GoalMouthMargin: 0.01, StopTowardKmh: 1.0, StopSeconds: 0.1,
+        BlockRodDistance: 0.03, CountFirstRodBlocks: false);
     private static readonly BallSpeedOptions Speed = new(SmoothingSeconds: 0.01, MinKmh: 1, GapSeconds: 0.05, SettleSeconds: 0.02);
 
     // configs/foosball/table.json, x from the Left goal: L goalkeeper 0.064, R attack 0.155, L midfield 0.247,
@@ -49,31 +50,72 @@ public sealed class ShotRuleTests : IDisposable
         var rule = new ShotRule(Options, Speed, _table);
         _x = 0.33;
 
-        var events = Run(rule, (48, 0, 0, RightMidfield), (40, -2.0, 0, null)); // reaches the Left goalkeeper
+        var events = Run(rule, (48, 0, 0, RightMidfield), (40, -2.0, 0, null)); // crosses x = 0
 
         Assert.Equal(TeamId.B, Assert.Single(events).Team);
         Assert.Equal((TableSide.Right, ShotOutcome.OnTarget), (rule.Shots[0].Side, rule.Shots[0].Outcome));
     }
 
     [Fact]
-    public void BesideTheGoalIsWide()
+    public void StoppedAtTheEndWallBesideTheGoalIsWide()
     {
         var rule = new ShotRule(Options, Speed, _table);
         _y = 0.03;
 
-        Run(rule, (48, 0, 0, LeftAttack), (24, 2.0, 0, null));
+        // 16 frames at 2 m/s end at x 0.573, a ball's radius short of the line
+        Run(rule, (48, 0, 0, LeftAttack), (16, 2.0, 0, null), (48, 0, 0, null));
 
         Assert.Equal(ShotOutcome.Wide, Assert.Single(rule.Shots).Outcome);
     }
 
     [Fact]
-    public void StoppedAtARivalRodIsBlocked()
+    public void SoftShotTurningInFromTheSideIsOnTarget()
+    {
+        var rule = new ShotRule(Options, Speed, _table);
+        _x = 0.16;
+        _y = 0.06;
+
+        // a Right attack shot across the table: beside the goal in front of the goalkeeper (y 0.095 at x 0.094),
+        // inside the mouth at the line (y 0.145)
+        Run(rule, (48, 0, 0, FigureIdentity.Id(1, 0)), (40, -1.5, 0.8, null));
+
+        Assert.Equal(ShotOutcome.OnTarget, Assert.Single(rule.Shots).Outcome);
+    }
+
+    [Fact]
+    public void StoppedAtARivalRodPastTheFirstIsBlocked()
     {
         var rule = new ShotRule(Options, Speed, _table);
         _x = 0.26;
 
-        // 9 frames at 2 m/s reach the Right midfield, which sends the ball back
-        Run(rule, (48, 0, 0, LeftMidfield), (9, 2.0, 0, null), (24, -0.5, 0, null));
+        // past the Right midfield to the Right goalkeeper (x 0.518), which sends the ball back
+        Run(rule, (48, 0, 0, LeftMidfield), (31, 2.0, 0, null), (48, -0.5, 0, null));
+
+        Assert.Equal(ShotOutcome.Blocked, Assert.Single(rule.Shots).Outcome);
+    }
+
+    [Fact]
+    public void BlockedAtTheFirstRivalRodIsNoShotUnlessConfigured()
+    {
+        // 9 frames at 2 m/s reach the Right midfield, the first rival rod, which sends the ball back
+        var rule = new ShotRule(Options, Speed, _table);
+        _x = 0.26;
+        Assert.Empty(Run(rule, (48, 0, 0, LeftMidfield), (9, 2.0, 0, null), (48, -0.5, 0, null)));
+        Assert.Empty(rule.Shots);
+
+        rule = new ShotRule(Options with { CountFirstRodBlocks = true }, Speed, _table);
+        _x = 0.26;
+        Run(rule, (48, 0, 0, LeftMidfield), (9, 2.0, 0, null), (48, -0.5, 0, null));
+        Assert.Equal(ShotOutcome.Blocked, Assert.Single(rule.Shots).Outcome);
+    }
+
+    [Fact]
+    public void SaveByTheGoalkeeperRightInFrontIsAShot()
+    {
+        var rule = new ShotRule(Options, Speed, _table);
+
+        // the Left attack's first rival rod is the goalkeeper (x 0.521)
+        Run(rule, (48, 0, 0, LeftAttack), (9, 2.0, 0, null), (48, -0.5, 0, null));
 
         Assert.Equal(ShotOutcome.Blocked, Assert.Single(rule.Shots).Outcome);
     }
@@ -84,9 +126,28 @@ public sealed class ShotRuleTests : IDisposable
         var rule = new ShotRule(Options, Speed, _table);
         _x = 0.26;
 
-        Run(rule, (48, 0, 0, LeftMidfield), (5, 1.5, 1.5, null), (48, 0, 0, null)); // stops at x 0.29, between rods
+        Run(rule, (48, 0, 0, LeftMidfield), (14, 2.0, 0, null), (48, 0, 0, null)); // stops at x 0.377, between rods
 
         Assert.Equal(ShotOutcome.Wide, Assert.Single(rule.Shots).Outcome);
+    }
+
+    [Fact]
+    public void PassingAFigureForAMomentDoesNotEndTheShot()
+    {
+        // through the Right midfield, slowed for 4 frames at the own attack, then on into the goal
+        var rule = new ShotRule(Options, Speed, _table);
+        _x = 0.26;
+        var kick = (_frame + 47) / Fps;
+        Run(rule, (48, 0, 0, LeftMidfield), (19, 2.0, 0, null), (4, 0.1, 0, null), (30, 2.0, 0, null));
+        var shot = Assert.Single(rule.Shots);
+        Assert.Equal((kick, ShotOutcome.OnTarget), (shot.StartSeconds, shot.Outcome));
+
+        // judged at once, the same dip reads as a pass to the own attack (what follows is a new kick)
+        rule = new ShotRule(Options with { StopSeconds = 0 }, Speed, _table);
+        _x = 0.26;
+        kick = (_frame + 47) / Fps;
+        Run(rule, (48, 0, 0, LeftMidfield), (19, 2.0, 0, null), (4, 0.1, 0, null), (30, 2.0, 0, null));
+        Assert.DoesNotContain(rule.Shots, s => s.StartSeconds == kick);
     }
 
     [Fact]

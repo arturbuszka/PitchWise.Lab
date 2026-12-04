@@ -1,12 +1,14 @@
 // Foosball rules (step 4.3), km/h and seconds. Speeds are the smoothed ones from BallSpeedMeter, whose
-// settings stay in tracker.json. Starting values, to be tuned on film 5 in step 4.3c.
+// settings stay in tracker.json. Tuned on films 4 and 5 (slow play) in step 4.3d, see docs/foosball/shots.md.
 {
   "shot": {
     // A kick: the speed grows by minGainKmh within riseSeconds and reaches minKmh. Slow play on films 4
     // and 5 peaks at ~8 km/h, a ball rolling on after a touch at 1-2 km/h.
+    // A kick reaches its peak within ~0.045 s; a hand carrying the ball or a slow push takes 0.1-0.3 s, and a
+    // 0.03 s window drops them (0.025 s already lost a goal on film 4).
     "minKmh": 3.0,
     "minGainKmh": 2.0,
-    "riseSeconds": 0.05,
+    "riseSeconds": 0.03,
     // Possession is by zone and switches to the next figure as the ball leaves, so the author is the
     // owner up to this long before the rise.
     "ownerLookbackSeconds": 0.1,
@@ -17,15 +19,20 @@
     // No second shot until the ball drops below minKmh or this long after the start.
     "cooldownSeconds": 0.3,
 
-    // Outcome (step 4.3c). After the peak the ball is followed for up to outcomeSeconds. Reaching the rival's
-    // goal zone (their goalkeeper rod plus goalZoneMargin toward the field) ends it: on target within the goal
-    // mouth plus goalMouthMargin, wide beside it. Before that, once its speed toward that goal drops below
-    // stopTowardKmh, the ball has stopped going there: within blockRodDistance of a rival rod it was blocked,
-    // of the shooter's own rod it was a pass (no shot), anywhere else wide.
-    "outcomeSeconds": 0.8,
-    "goalZoneMargin": 0.03,
+    // Outcome (steps 4.3c-d). After the peak the ball is followed for up to outcomeSeconds (a soft shot takes
+    // ~0.8 s to the goal). Its centre crossing the rival's goal line (within goalLineMargin) ends it: on target
+    // within the goal mouth plus goalMouthMargin. A ball beside the goal stops at the end wall a radius short of
+    // the line (12-15 mm on films 4 and 5). Before that, once its speed toward that goal stays below stopTowardKmh
+    // for stopSeconds (passing a figure dips it for a moment), the ball has stopped going there: within
+    // blockRodDistance of a rival rod it was blocked, of the shooter's own rod it was a pass (no shot), anywhere
+    // else wide. A ball that never got past the first rival rod in its way is no shot unless countFirstRodBlocks;
+    // a save by the goalkeeper always counts.
+    "outcomeSeconds": 1.5,
+    "goalLineMargin": 0.0,
     "goalMouthMargin": 0.01,
     "stopTowardKmh": 1.0,
-    "blockRodDistance": 0.03
+    "stopSeconds": 0.1,
+    "blockRodDistance": 0.03,
+    "countFirstRodBlocks": false
   }
 }

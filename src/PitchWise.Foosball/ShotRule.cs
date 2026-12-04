@@ -14,10 +14,14 @@ namespace PitchWise.Foosball;
 /// <param name="PeakSeconds">After the start, how long the speed is followed for its peak.</param>
 /// <param name="CooldownSeconds">The next shot needs the ball below <see cref="MinKmh"/> or this long after the last start.</param>
 /// <param name="OutcomeSeconds">After the peak, how long the ball is followed to see where the shot went.</param>
-/// <param name="GoalZoneMargin">The rival's goal zone reaches this far in front of their goalkeeper rod, in metres.</param>
-/// <param name="GoalMouthMargin">Beyond each goal post that still counts as on target, in metres: the ball's radius and some slack.</param>
+/// <param name="GoalLineMargin">The ball's centre this far in front of the rival's goal line (metres) has crossed it. A ball
+/// beside the goal stops at the end wall a ball's radius short of the line, so 0 tells the two apart.</param>
+/// <param name="GoalMouthMargin">Beyond each goal post that still counts as on target, in metres.</param>
 /// <param name="StopTowardKmh">Below this speed toward the rival's goal the ball has stopped going there: blocked, bounced or rolled out.</param>
+/// <param name="StopSeconds">How long the ball must stay below <see cref="StopTowardKmh"/>: passing a figure dips the speed for a moment.</param>
 /// <param name="BlockRodDistance">A ball stopping this close to a rod (along the table, metres) was stopped by it.</param>
+/// <param name="CountFirstRodBlocks">Whether a ball that never got past the first rival rod in its way counts as a (blocked) shot.
+/// A goalkeeper is the exception: a save is always a shot.</param>
 public sealed record ShotOptions(
     [property: JsonRequired] double MinKmh,
     [property: JsonRequired] double MinGainKmh,
@@ -27,10 +31,12 @@ public sealed record ShotOptions(
     [property: JsonRequired] double PeakSeconds,
     [property: JsonRequired] double CooldownSeconds,
     [property: JsonRequired] double OutcomeSeconds,
-    [property: JsonRequired] double GoalZoneMargin,
+    [property: JsonRequired] double GoalLineMargin,
     [property: JsonRequired] double GoalMouthMargin,
     [property: JsonRequired] double StopTowardKmh,
-    [property: JsonRequired] double BlockRodDistance)
+    [property: JsonRequired] double StopSeconds,
+    [property: JsonRequired] double BlockRodDistance,
+    [property: JsonRequired] bool CountFirstRodBlocks)
 {
     private sealed record RulesFile([property: JsonRequired] ShotOptions Shot);
 
@@ -52,8 +58,8 @@ public sealed record ShotOptions(
             throw new InvalidDataException($"{path}: shot times must be positive");
         if (options.MinTowardGoal is < 0 or > 1)
             throw new InvalidDataException($"{path}: minTowardGoal must be within 0..1, got {options.MinTowardGoal}");
-        if (options.OutcomeSeconds <= 0 || options.GoalZoneMargin < 0 || options.GoalMouthMargin < 0
-            || options.StopTowardKmh < 0 || options.BlockRodDistance < 0)
+        if (options.OutcomeSeconds <= 0 || options.GoalMouthMargin < 0
+            || options.StopTowardKmh < 0 || options.StopSeconds < 0 || options.BlockRodDistance < 0)
             throw new InvalidDataException($"{path}: shot outcome settings must not be negative");
         return options;
     }
@@ -61,11 +67,11 @@ public sealed record ShotOptions(
 
 public enum ShotOutcome
 {
-    /// <summary>Reached the rival's goal zone within the goal mouth: a goal or a save (4.4 tells them apart).</summary>
+    /// <summary>Crossed the rival's goal line within the goal mouth. Seen from above, a ball flying over the goal does too.</summary>
     OnTarget,
-    /// <summary>Reached the goal zone beside the goal, or stopped without a rival rod in the way.</summary>
+    /// <summary>Stopped without a rival rod in the way, for one at the end wall beside the goal.</summary>
     Wide,
-    /// <summary>Stopped at a rival rod before the goal zone.</summary>
+    /// <summary>Stopped at a rival rod past the first one, or at the goalkeeper: a save is here too.</summary>
     Blocked,
 }
 
@@ -77,7 +83,8 @@ public sealed record Shot(double StartSeconds, double PeakSeconds, double Kmh, i
 
 /// <summary>
 /// A shot: the ball's speed jumps after a figure had it, and the ball heads for the rival's goal. Where it ends
-/// up decides the outcome; a ball that stops at the shooter's own rod further up was a pass, not a shot.
+/// up decides the outcome; a ball that stops at the shooter's own rod further up was a pass, not a shot, and
+/// one stopped before it got past the first rival rod was not a shot either (unless configured otherwise).
 /// Reads only <see cref="WorldState"/>; the speed is the same as on the overlay, from its own <see cref="BallSpeedMeter"/>.
 /// </summary>
 /// <remarks>
@@ -100,6 +107,8 @@ public sealed class ShotRule(ShotOptions options, BallSpeedOptions speed, TableM
         public double PeakTime { get; set; }
         public BallState PeakBall { get; set; }
         public BallState LastSeen { get; set; }
+        /// <summary>Where the ball first stopped going toward the goal, while it stays stopped.</summary>
+        public (double Time, BallState Ball)? Stopped { get; set; }
     }
 
     private readonly BallSpeedMeter _meter = new(speed);
@@ -164,7 +173,7 @@ public sealed class ShotRule(ShotOptions options, BallSpeedOptions speed, TableM
     }
 
     public IEnumerable<GameEvent> Flush() =>
-        _pending is not { } pending ? [] : pending.Peaked ? Finish(Judge(pending.LastSeen, pending.Side)) : EndPeak(double.PositiveInfinity, flush: true);
+        _pending is not { } pending ? [] : pending.Peaked ? Finish(Judge(pending.Stopped?.Ball ?? pending.LastSeen, pending)) : EndPeak(double.PositiveInfinity, flush: true);
 
     /// <summary>The last owner at or before the rise, no further back than the lookback.</summary>
     private int? OwnerAt(double start)
@@ -188,7 +197,7 @@ public sealed class ShotRule(ShotOptions options, BallSpeedOptions speed, TableM
             Drop();
             return [];
         }
-        if (flush) return Finish(Judge(pending.LastSeen, pending.Side));
+        if (flush) return Finish(Judge(pending.LastSeen, pending));
         pending.Peaked = true;
         pending.Deadline = t + options.OutcomeSeconds;
         return [];
@@ -197,23 +206,38 @@ public sealed class ShotRule(ShotOptions options, BallSpeedOptions speed, TableM
     private GameEvent[] Follow(Pending pending, WorldState state)
     {
         var ball = state.Ball;
-        if (ball.Confidence <= 0) return Finish(Judge(pending.LastSeen, pending.Side));
+        if (ball.Confidence <= 0) return Finish(Judge(pending.Stopped?.Ball ?? pending.LastSeen, pending));
         pending.LastSeen = ball;
 
-        var gk = table.Rods.First(r => r.Owner != pending.Side && r.Role == RodRole.Goalkeeper);
-        if (ToGoal(ball.X, pending.Side) <= ToGoal(gk.X, pending.Side) + options.GoalZoneMargin)
+        // Judged at the line, not before it: a slow ball may still turn in from the side, a fast one bounce off the wall.
+        if (ToGoal(ball.X, pending.Side) <= options.GoalLineMargin)
             return Finish(Math.Abs(ball.Y - table.Width / 2) <= table.GoalWidth / 2 + options.GoalMouthMargin
                 ? ShotOutcome.OnTarget : ShotOutcome.Wide);
 
-        if (Toward(ball, pending.Side) * KmhPerMetrePerSecond < options.StopTowardKmh || state.TimestampSeconds >= pending.Deadline)
-            return Finish(Judge(ball, pending.Side));
+        var t = state.TimestampSeconds;
+        if (Toward(ball, pending.Side) * KmhPerMetrePerSecond >= options.StopTowardKmh) pending.Stopped = null;
+        else pending.Stopped ??= (t, ball);
+        // Where it stopped, not where it has rolled back to since.
+        if (pending.Stopped is { } stop && t - stop.Time >= options.StopSeconds)
+            return Finish(Judge(stop.Ball, pending));
+        if (t >= pending.Deadline) return Finish(Judge(pending.Stopped?.Ball ?? ball, pending));
         return [];
     }
 
-    /// <summary>Where a ball that did not reach the goal zone stopped: at a rod, or nowhere in particular.</summary>
-    /// <returns>Null when it stopped at the shooter's own rod: a pass.</returns>
-    private ShotOutcome? Judge(BallState ball, TableSide side)
+    /// <summary>Where a ball that did not reach the goal line stopped: at a rod, or nowhere in particular.</summary>
+    /// <returns>Null when it was no shot: stopped at the shooter's own rod (a pass), or short of the first rival rod.</returns>
+    private ShotOutcome? Judge(BallState ball, Pending pending)
     {
+        var side = pending.Side;
+        if (!options.CountFirstRodBlocks)
+        {
+            // The rival rod nearest in front of the shooter's own.
+            var from = ToGoal(table.Rods[FigureIdentity.RodOf(pending.Figure)].X, side);
+            var first = table.Rods.Where(r => r.Owner != side && ToGoal(r.X, side) < from).MaxBy(r => ToGoal(r.X, side));
+            if (first is { Role: not RodRole.Goalkeeper }
+                && ToGoal(ball.X, side) > ToGoal(first.X, side) - options.BlockRodDistance)
+                return null;
+        }
         var rod = table.Rods.MinBy(r => Math.Abs(r.X - ball.X))!;
         if (Math.Abs(rod.X - ball.X) > options.BlockRodDistance) return ShotOutcome.Wide;
         return rod.Owner == side ? null : ShotOutcome.Blocked;
