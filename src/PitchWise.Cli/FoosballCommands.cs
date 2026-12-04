@@ -78,6 +78,7 @@ static class FoosballCommands
                 var result = FoosballResult.Load(Path.Combine(folder, AnalysisFolder.ResultFile));
                 PrintPossession(result);
                 PrintShots(result);
+                PrintGoals(result);
                 return summary;
             });
     }
@@ -135,12 +136,13 @@ static class FoosballCommands
         var table = TableModel.Load(Path.Combine(folder, AnalysisFolder.TableFile));
         var speed = TrackerOptions.Load(Path.Combine(folder, AnalysisFolder.TrackerFile)).Speed;
         var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(engineConfig, table), table,
-            ShotOptions.Load(rulesConfig), speed);
+            ShotOptions.Load(rulesConfig), GoalOptions.Load(rulesConfig), speed);
         Snapshot(engineConfig, Path.Combine(folder, AnalysisFolder.EngineFile));
         Snapshot(rulesConfig, Path.Combine(folder, AnalysisFolder.RulesFile));
         result.Save(Path.Combine(folder, AnalysisFolder.ResultFile));
         PrintPossession(result);
         PrintShots(result);
+        PrintGoals(result);
         Console.WriteLine($"written: {Path.Combine(folder, AnalysisFolder.ResultFile)}");
         return 0;
     }
@@ -156,6 +158,15 @@ static class FoosballCommands
         string Player(PlayerShots p) => p.FastestKmh is double fastest
             ? $"{p.Count} ({p.OnTarget} on target), fastest {fastest:F1} km/h" : $"{p.Count}";
         Console.WriteLine($"shots: Left {Player(result.ShotsLeft)}; Right {Player(result.ShotsRight)}");
+    }
+
+    private static void PrintGoals(FoosballResult result)
+    {
+        Console.WriteLine($"goals: Left {result.Score.Left} - {result.Score.Right} Right");
+        foreach (var g in result.Goals)
+            Console.WriteLine(g.Rod is RodRole rod
+                ? $"  {g.Seconds,7:F2} s {g.Side} {rod} {g.ShotKmh:F1} km/h"
+                : $"  {g.Seconds,7:F2} s {g.Side}, author unknown");
     }
 
     private static void PrintPossession(FoosballResult result)

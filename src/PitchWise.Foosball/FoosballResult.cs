@@ -11,6 +11,15 @@ namespace PitchWise.Foosball;
 public sealed record ShotEntry(double Seconds, double PeakSeconds, double Kmh, TableSide Side, RodRole Rod, int Figure,
     ShotOutcome Outcome);
 
+/// <summary>One goal, see <see cref="GoalRule"/>.</summary>
+/// <param name="Seconds">When the ball crossed the goal line.</param>
+/// <param name="Side">The player who scored.</param>
+/// <param name="Rod">The author's rod; null with no shot of the scorer just before (author unknown).</param>
+/// <param name="Figure">Index of the author on its rod, 0-based from y = 0.</param>
+public sealed record GoalEntry(double Seconds, TableSide Side, RodRole? Rod, int? Figure, double? ShotKmh);
+
+public sealed record Score(int Left, int Right);
+
 /// <param name="OnTarget">Of <paramref name="Count"/>, the ones that reached the goal mouth.</param>
 /// <param name="FastestKmh">Null without a shot.</param>
 public sealed record PlayerShots(int Count, int OnTarget, double? FastestKmh);
@@ -29,7 +38,9 @@ public sealed record FoosballResult(
     PossessionReport Possession,
     IReadOnlyList<ShotEntry> Shots,
     PlayerShots ShotsLeft,
-    PlayerShots ShotsRight)
+    PlayerShots ShotsRight,
+    IReadOnlyList<GoalEntry> Goals,
+    Score Score)
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -46,18 +57,24 @@ public sealed record FoosballResult(
     /// </summary>
     /// <param name="speed">The ball speed settings of the analysis (<c>tracker.json</c>), so shots read the overlay's km/h.</param>
     public static FoosballResult FromWorldState(string worldStatePath, EngineConfig engine, TableModel table,
-        ShotOptions shot, BallSpeedOptions speed)
+        ShotOptions shot, GoalOptions goal, BallSpeedOptions speed)
     {
         var stats = new PossessionStats(table);
         var shots = new ShotRule(shot, speed, table);
-        var replay = WorldStateReplay.Run(worldStatePath, [shots], engine, stats.Add);
+        // After the shot rule, so a goal finds the shot that crossed the line on the same frame.
+        var goals = new GoalRule(goal, shots, table);
+        var replay = WorldStateReplay.Run(worldStatePath, [shots, goals], engine, stats.Add);
         var header = replay.Header;
         var frameSeconds = header.FrameStride / header.Fps;
         // From the rule rather than the replay's events: RuleEngine may drop events within its own cooldown.
         var list = shots.Shots.Select(s => new ShotEntry(s.StartSeconds, s.PeakSeconds, s.Kmh, s.Side,
             table.Rods[s.RodIndex].Role, FigureIdentity.FigureOf(s.FigureId), s.Outcome)).ToList();
+        var goalList = goals.Goals.Select(g => new GoalEntry(g.Seconds, g.Scorer,
+            g.RodIndex is int rod ? table.Rods[rod].Role : null,
+            g.FigureId is int figure ? FigureIdentity.FigureOf(figure) : null, g.ShotKmh)).ToList();
         return new FoosballResult(CurrentSchemaVersion, header.Fps, header.FrameStride, replay.FramesReplayed * frameSeconds,
-            stats.Report(frameSeconds), list, Totals(list, TableSide.Left), Totals(list, TableSide.Right));
+            stats.Report(frameSeconds), list, Totals(list, TableSide.Left), Totals(list, TableSide.Right),
+            goalList, new Score(goalList.Count(g => g.Side == TableSide.Left), goalList.Count(g => g.Side == TableSide.Right)));
     }
 
     private static PlayerShots Totals(IReadOnlyList<ShotEntry> shots, TableSide side)

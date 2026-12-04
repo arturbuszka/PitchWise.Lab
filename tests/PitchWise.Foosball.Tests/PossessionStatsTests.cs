@@ -82,7 +82,7 @@ public sealed class PossessionStatsTests : IDisposable
         }
         var engine = FoosballEngineConfig.Load(Path.Combine(AppContext.BaseDirectory, "engine.json"), _table);
 
-        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoSpeed);
+        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoGoals, RepoSpeed);
 
         var p = result.Possession;
         Assert.Equal(2.0, result.DurationSeconds, 9);
@@ -102,7 +102,9 @@ public sealed class PossessionStatsTests : IDisposable
         Feed(stats, 10, Owned(FigureIdentity.Id(0, 0), TeamId.A));
         var shots = new List<ShotEntry> { new(1.0, 1.02, 7.5, TableSide.Left, RodRole.Attack, 1, ShotOutcome.OnTarget) };
         var result = new FoosballResult(FoosballResult.CurrentSchemaVersion, Fps, 1, 10 / Fps, stats.Report(1 / Fps),
-            shots, new PlayerShots(1, 1, 7.5), new PlayerShots(0, 0, null));
+            shots, new PlayerShots(1, 1, 7.5), new PlayerShots(0, 0, null),
+            [new GoalEntry(1.1, TableSide.Left, RodRole.Attack, 1, 7.5), new GoalEntry(3.0, TableSide.Right, null, null, null)],
+            new Score(1, 1));
         var path = Path.Combine(_dir, AnalysisFolder.ResultFile);
 
         result.Save(path);
@@ -119,6 +121,10 @@ public sealed class PossessionStatsTests : IDisposable
         Assert.Contains("\"outcome\": \"on_target\"", json);
         Assert.Equal(shots, back.Shots);
         Assert.Equal((result.ShotsLeft, result.ShotsRight), (back.ShotsLeft, back.ShotsRight));
+        Assert.Contains("\"shot_kmh\"", json);
+        Assert.Contains("\"rod\": null", json);
+        Assert.Equal(result.Goals, back.Goals);
+        Assert.Equal(new Score(1, 1), back.Score);
     }
 
     /// <summary>
@@ -143,7 +149,7 @@ public sealed class PossessionStatsTests : IDisposable
         }
         var engine = FoosballEngineConfig.Load(Path.Combine(AppContext.BaseDirectory, "engine.json"), _table);
 
-        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoSpeed);
+        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoGoals, RepoSpeed);
 
         var shot = Assert.Single(result.Shots);
         Assert.Equal((TableSide.Left, RodRole.Attack, 1, ShotOutcome.OnTarget), (shot.Side, shot.Rod, shot.Figure, shot.Outcome));
@@ -152,6 +158,37 @@ public sealed class PossessionStatsTests : IDisposable
         Assert.Equal(new PlayerShots(1, 1, shot.Kmh), result.ShotsLeft);
         Assert.Equal(new PlayerShots(0, 0, null), result.ShotsRight);
     }
+
+    /// <summary>The same kick, at 2 m/s, into the Right goal; the ball then lies in the goal's pocket for 0.5 s.</summary>
+    [Fact]
+    public void KickIntoThePocketIsAGoalWithItsAuthorInTheResult()
+    {
+        var path = Path.Combine(_dir, AnalysisFolder.WorldStateFile);
+        var attack = _table.Rods.Single(r => r is { Owner: TableSide.Left, Role: RodRole.Attack });
+        using (var dump = new WorldStateJsonl(new StreamWriter(path),
+                   new WorldStateJsonl.Header(Fps, 1, _table.Length, _table.Width, NormalizedCoords: false), ownsWriter: true))
+        {
+            var x = attack.X + 0.02;
+            for (var frame = 0; frame < 96 + 30 + 120; frame++)
+            {
+                if (frame >= 96) x = Math.Min(x + 2.0 / Fps, _table.Length + 0.02);
+                dump.Append(new FrameObservation(frame, frame / Fps, Figures(), new BallObservation(x, _table.Width / 2, 0.9, true),
+                    NormalizedCoords: false));
+            }
+        }
+        var engine = FoosballEngineConfig.Load(Path.Combine(AppContext.BaseDirectory, "engine.json"), _table);
+
+        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoGoals, RepoSpeed);
+
+        var shot = Assert.Single(result.Shots);
+        var goal = Assert.Single(result.Goals);
+        Assert.Equal((TableSide.Left, (RodRole?)RodRole.Attack, (int?)1, (double?)shot.Kmh),
+            (goal.Side, goal.Rod, goal.Figure, goal.ShotKmh));
+        Assert.InRange(goal.Seconds, shot.Seconds, shot.Seconds + 0.15); // 0.135 m to the line at 2 m/s
+        Assert.Equal(new Score(1, 0), result.Score);
+    }
+
+    private static GoalOptions RepoGoals => GoalOptions.Load(Path.Combine(AppContext.BaseDirectory, "rules.json"));
 
     private static ShotOptions RepoShots => ShotOptions.Load(Path.Combine(AppContext.BaseDirectory, "rules.json"));
 

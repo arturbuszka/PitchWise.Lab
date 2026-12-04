@@ -106,7 +106,7 @@ Przy 9/12/15 piłka chwilami znika z detekcji, co pasuje do opisu „dużo wyże
 - **Słabe strzały poniżej 3 km/h** nie są wykrywane. Niższy próg łapałby zwykłe dotknięcia i toczenie.
 - **Piłka w powietrzu.** Kamera z góry widzi rzut piłki na stół. Piłka lecąca nad bramką wygląda jak gol (OnTarget),
   a lot w powietrzu zaniża lub gubi prędkość.
-- **OnTarget to na razie prawie zawsze gol.** Obrona bramkarza wychodzi jako Blocked. Gole i obrony rozdzieli 4.4.
+- **OnTarget to na razie prawie zawsze gol.** Obrona bramkarza wychodzi jako Blocked. Gole liczy osobno `GoalRule` (`goals.md`).
 - **Ręka:** heurystyka ostrego narastania (`riseSeconds`) odcina ręce z filmów 4 i 5. Szybki ruch ręką ją przejdzie.
   Docelowo klasa `hand` w YOLO (krok 2.4).
 - **Delikatny strzał, który zatrzyma się przed bramką** i dopiero potem do niej wtoczy, wychodzi jako Blocked albo

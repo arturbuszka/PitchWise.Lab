@@ -237,10 +237,14 @@ Do tego czasu dane zbieramy na stole testowym.
   - Wynik: `ShotRule` ze strzałem, autorem, km/h i wynikiem (OnTarget, Wide, Blocked) w `result.json`. Na
     filmach 5 i 4 trafione 6 z 7 i 6 z 10, fałszywe 2 i 1, wynik zgodny 3 z 6 i 6 z 6. Przegapione to słabe strzały
     poniżej 3 km/h. Sprawdzianem będzie nowe nagranie normalnej gry (`shots.md`).
-- [ ] **4.4 Reguła: gol z obrazu**
+- [x] **4.4 Reguła: gol z obrazu**
   - Cel: gol bez czujników (na nagraniach) i późniejsze potwierdzenie IR.
   - Zakres: piłka znika w strefie bramki po strzale.
   - Gotowe, gdy: wszystkie gole z nagrań wykryte, zero fałszywych.
+  - Wynik: `GoalRule` z wynikiem meczu, czasem i autorem (strzał z 4.3) w `result.json`. Na tym stole piłka po golu
+    leży widoczna w kieszeni bramki, więc gol to piłka za linią w świetle bramki, która przez 0,3 s nie wróciła na
+    stół. Na filmach 4 i 5 wykryte 6 z 6 goli, 0 fałszywych (piłka nad bramką odrzucona), autor zgodny 6 z 6.
+    Stół w barze (piłka znika) i potwierdzenie IR do sprawdzenia (`goals.md`).
 - [ ] **4.5 Reguła: podanie między drążkami**
   - Cel: dodatkowa statystyka.
   - Zakres: zmiana posiadania między drążkami tego samego gracza.
