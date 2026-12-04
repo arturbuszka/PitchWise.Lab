@@ -40,6 +40,9 @@ Blok `players` (`left`, `right`) w `result.json` zbiera dane z pozostałych sekc
 
 `foosball analyze` i `foosball stats` wypisują to jako tabelkę, a pod nią listę goli.
 
+W PitchWise.App podsumowanie jest linią pod tytułem, a przełącznik „Heatmap” rysuje mapę jako tło minimapy. Minimapa
+jest obrócona jak stół na wideo, więc może być obrócona względem `heatmap.png`.
+
 ## Progi (`configs/foosball/rules.json`, sekcja `heatmap`)
 
 | Parametr | Wartość | Dlaczego |

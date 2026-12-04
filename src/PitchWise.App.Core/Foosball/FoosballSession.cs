@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OpenCvSharp;
 using PitchWise.Engine;
 using PitchWise.Foosball;
@@ -18,8 +19,10 @@ public sealed class FoosballSession
     private readonly double[] _times;
 
     private FoosballSession(string videoPath, HeightProjection projection, TrackerOptions tracker,
-        IReadOnlyList<FrameObservation> observations, IReadOnlyList<BallState> balls, IReadOnlyList<double?> speeds)
+        IReadOnlyList<FrameObservation> observations, IReadOnlyList<BallState> balls, IReadOnlyList<double?> speeds,
+        FoosballResult? result)
     {
+        Result = result;
         VideoPath = videoPath;
         Projection = projection;
         Tracker = tracker;
@@ -42,6 +45,12 @@ public sealed class FoosballSession
 
     public TableModel Table => Projection.Table;
 
+    /// <summary>
+    /// The match statistics from <c>result.json</c>; null when the folder has none, or one from before step 4.6
+    /// without the heatmap and player summary (<c>foosball stats</c> brings it up to date).
+    /// </summary>
+    public FoosballResult? Result { get; }
+
     /// <param name="imageSize">Size of the recording's frames, which the calibration must have been made for.</param>
     public static FoosballSession Open(string folder, Size imageSize)
     {
@@ -58,7 +67,23 @@ public sealed class FoosballSession
         var balls = observations.Select(o => builder.Add(o).Ball).ToList();
         var meter = new BallSpeedMeter(tracker.Speed);
         var speeds = balls.Select((b, i) => meter.Step(b, observations[i].TimestampSeconds)).ToList();
-        return new FoosballSession(info.Video, new HeightProjection(calibration, tracker), tracker, observations, balls, speeds);
+        return new FoosballSession(info.Video, new HeightProjection(calibration, tracker), tracker, observations, balls, speeds,
+            LoadResult(In(AnalysisFolder.ResultFile)));
+    }
+
+    private static FoosballResult? LoadResult(string path)
+    {
+        if (!File.Exists(path)) return null;
+        try
+        {
+            var result = FoosballResult.Load(path);
+            // Missing sections deserialize as null despite the non-nullable types.
+            return result.Heatmap is not null && result.Players is not null ? result : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

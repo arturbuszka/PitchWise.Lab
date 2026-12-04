@@ -256,10 +256,13 @@ Do tego czasu dane zbieramy na stole testowym.
   - Wynik: `heatmap` (czas zmierzonej piłki w komórkach 15 mm i udział połów) i `players` (gole, strzały,
     posiadanie, połowa per gracz) w `result.json`, `heatmap.png` w folderze analizy, tabelka w CLI. Na filmach 4 i 5
     piłka trzyma się jednej bandy, prawdopodobnie przez przechylony stół (`heatmap.md`).
-- [ ] **4.6c Mapa cieplna w PitchWise.App**
+- [x] **4.6c Mapa cieplna w PitchWise.App**
   - Cel: zobaczyć mapę i podsumowanie meczu tam, gdzie ogląda się analizę.
   - Zakres: warstwa „mapa cieplna” na widoku stołu z góry, z `result.json`; podsumowanie per gracz obok.
   - Gotowe, gdy: mapa filmu 5 widoczna w App i zgodna z `heatmap.png`.
+  - Wynik: przełącznik „Heatmap” rysuje mapę całego meczu jako tło minimapy (obróconej jak stół na wideo, więc
+    względem `heatmap.png` film 5 jest obrócony o 180°), a pod tytułem jest linia z podsumowaniem L / R. Folder bez
+    aktualnego `result.json` ma przełącznik wyłączony i podpowiedź, żeby uruchomić `foosball stats`.
 
 ### Etap 5 — Sprzęt
 

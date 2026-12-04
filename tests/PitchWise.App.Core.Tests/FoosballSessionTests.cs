@@ -1,7 +1,9 @@
 using OpenCvSharp;
 using PitchWise.App.Core.Foosball;
 using PitchWise.Engine;
+using PitchWise.App.Core.ViewModels;
 using PitchWise.Foosball;
+using PitchWise.Foosball.Vision.Analysis;
 
 namespace PitchWise.App.Core.Tests;
 
@@ -133,6 +135,63 @@ public sealed class FoosballSessionTests : IDisposable
         var (blue, red) = cameraTurned ? (rightEdge, leftEdge) : (leftEdge, rightEdge);
         Assert.True(blue.Item0 > 200 && blue.Item2 < 50, $"blue goal expected, got {blue}");
         Assert.True(red.Item2 > 200 && red.Item0 < 50, $"red goal expected, got {red}");
+    }
+
+    [Fact]
+    public void ResultIsReadWhenUpToDate()
+    {
+        Assert.Null(FoosballSession.Open(_folder, ImageSize).Result); // no result.json
+
+        File.WriteAllText(Path.Combine(_folder, AnalysisFolder.ResultFile), """{ "schema_version": 1, "fps": 240 }""");
+        Assert.Null(FoosballSession.Open(_folder, ImageSize).Result); // from before the heatmap
+
+        SaveResult();
+        Assert.Equal(new Score(1, 2), FoosballSession.Open(_folder, ImageSize).Result!.Score);
+    }
+
+    [Fact]
+    public void HeatmapLayerColoursTheMiniTableCellByCell()
+    {
+        var heatmap = SaveResult();
+        var session = FoosballSession.Open(_folder, ImageSize);
+        var hot = HeatmapImage.CellColours(heatmap)[1][2]!.Value;
+        // Mini table: 300 px along 0.585 m from (488, 413), not turned; the hot cell (x 0.2-0.3, y 0.1-0.2) has its
+        // centre at x 0.25, y 0.15.
+        var centre = new Point(488 + (int)(0.25 * 300 / Length), 413 + (int)(0.15 * 300 / Length));
+
+        using var with = new Mat(ImageSize, MatType.CV_8UC3, Scalar.Black);
+        new FoosballOverlay(session).Draw(with, 0, new FoosballOverlayOptions(false, false, false, false, MiniTable: true, Heatmap: true));
+        using var without = new Mat(ImageSize, MatType.CV_8UC3, Scalar.Black);
+        new FoosballOverlay(session).Draw(without, 0, new FoosballOverlayOptions(false, false, false, false, MiniTable: true));
+
+        Assert.Equal(new Vec3b((byte)hot.Val0, (byte)hot.Val1, (byte)hot.Val2), with.At<Vec3b>(centre.Y, centre.X));
+        Assert.Equal(new Vec3b(40, 90, 40), without.At<Vec3b>(centre.Y, centre.X)); // the plain field
+    }
+
+    [Fact]
+    public void SummaryReadsLeftThenRight()
+    {
+        var text = FoosballPlayerViewModel.Summary(new Players(
+            new PlayerSummary(0, 2, 0, 7.7, 47.3, 0.365, 0.543), new PlayerSummary(2, 6, 2, null, 65.7, 0.508, 0.457)));
+
+        Assert.Equal("L 0 : 2 R  ·  shots 2 (0) / 6 (2)  ·  fastest 7.7 / – km/h  ·  possession 37% / 51%  ·  " +
+                     "ball on own half 54% / 46%", text);
+    }
+
+    /// <summary>A result with a 0.1 m heatmap (6 × 4 cells): most time in row 1, column 2, a little in the corner.</summary>
+    private HeatmapReport SaveResult()
+    {
+        var seconds = Enumerable.Range(0, 4).Select(_ => new double[6]).ToArray();
+        seconds[1][2] = 3.0;
+        seconds[0][0] = 0.5;
+        var heatmap = new HeatmapReport(0.1, 6, 4, seconds, 3.5, 0.6, 0.4);
+        var share = new PossessionShare(1.0, 0.5);
+        var summary = new PlayerSummary(1, 2, 1, 5.0, 1.0, 0.5, 0.6);
+        new FoosballResult(FoosballResult.CurrentSchemaVersion, 240, 1, 2.0,
+            new PossessionReport(2.0, share, share, new PossessionShare(0, 0), new PossessionShare(0, 0), [], 0, 0),
+            [], new PlayerShots(2, 1, 5.0), new PlayerShots(0, 0, null), [], new Score(1, 2), heatmap,
+            new Players(summary, summary)).Save(Path.Combine(_folder, AnalysisFolder.ResultFile));
+        return heatmap;
     }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);

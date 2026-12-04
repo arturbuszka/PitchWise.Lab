@@ -1,8 +1,10 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PitchWise.App.Core.Foosball;
 using PitchWise.App.Core.Playback;
 using PitchWise.App.Core.Services;
+using PitchWise.Foosball;
 
 namespace PitchWise.App.Core.ViewModels;
 
@@ -61,6 +63,25 @@ public sealed partial class FoosballPlayerViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private bool _showFigures = true;
     [ObservableProperty] private bool _showTable = true;
     [ObservableProperty] private bool _showMiniTable = true;
+    [ObservableProperty] private bool _showHeatmap;
+
+    /// <summary>Whether the folder has a result with the heatmap and player summary.</summary>
+    public bool HasResult => _renderer.Session.Result is not null;
+
+    /// <summary>The match at a glance, Left / Right, from <c>result.json</c>.</summary>
+    public string SummaryText => _renderer.Session.Result is { } result
+        ? Summary(result.Players)
+        : "No up-to-date result.json: run foosball stats for the summary and heatmap";
+
+    public static string Summary(Players players)
+    {
+        var (l, r) = (players.Left, players.Right);
+        static string Kmh(PlayerSummary p) => p.FastestKmh is double kmh ? kmh.ToString("0.0", CultureInfo.InvariantCulture) : "–";
+        static string Percent(double share) => (100 * share).ToString("0", CultureInfo.InvariantCulture) + "%";
+        return $"L {l.Goals} : {r.Goals} R  ·  shots {l.Shots} ({l.OnTarget}) / {r.Shots} ({r.OnTarget})  ·  " +
+               $"fastest {Kmh(l)} / {Kmh(r)} km/h  ·  possession {Percent(l.PossessionShare)} / {Percent(r.PossessionShare)}  ·  " +
+               $"ball on own half {Percent(l.HalfShare)} / {Percent(r.HalfShare)}";
+    }
 
     /// <summary>Match time from the recording, not frame / fps: phone video does not keep even spacing.</summary>
     public string PositionText
@@ -91,10 +112,11 @@ public sealed partial class FoosballPlayerViewModel : ViewModelBase, IDisposable
     partial void OnShowFiguresChanged(bool value) => ApplyOverlay();
     partial void OnShowTableChanged(bool value) => ApplyOverlay();
     partial void OnShowMiniTableChanged(bool value) => ApplyOverlay();
+    partial void OnShowHeatmapChanged(bool value) => ApplyOverlay();
 
     private void ApplyOverlay()
     {
-        _renderer.Options = new FoosballOverlayOptions(ShowBall, ShowTrail, ShowFigures, ShowTable, ShowMiniTable);
+        _renderer.Options = new FoosballOverlayOptions(ShowBall, ShowTrail, ShowFigures, ShowTable, ShowMiniTable, ShowHeatmap);
         _loop.Redraw();
     }
 
