@@ -8,10 +8,12 @@ namespace PitchWise.Foosball;
 /// <param name="Seconds">The kick: where the speed began to rise.</param>
 /// <param name="PeakSeconds">Time of the highest speed, <paramref name="Kmh"/>.</param>
 /// <param name="Figure">Index of the figure on its rod, 0-based from y = 0.</param>
-public sealed record ShotEntry(double Seconds, double PeakSeconds, double Kmh, TableSide Side, RodRole Rod, int Figure);
+public sealed record ShotEntry(double Seconds, double PeakSeconds, double Kmh, TableSide Side, RodRole Rod, int Figure,
+    ShotOutcome Outcome);
 
+/// <param name="OnTarget">Of <paramref name="Count"/>, the ones that reached the goal mouth.</param>
 /// <param name="FastestKmh">Null without a shot.</param>
-public sealed record PlayerShots(int Count, double? FastestKmh);
+public sealed record PlayerShots(int Count, int OnTarget, double? FastestKmh);
 
 /// <summary>
 /// What a foosball analysis writes to <c>result.json</c>: the match statistics, for programs that read
@@ -53,7 +55,7 @@ public sealed record FoosballResult(
         var frameSeconds = header.FrameStride / header.Fps;
         // From the rule rather than the replay's events: RuleEngine may drop events within its own cooldown.
         var list = shots.Shots.Select(s => new ShotEntry(s.StartSeconds, s.PeakSeconds, s.Kmh, s.Side,
-            table.Rods[s.RodIndex].Role, FigureIdentity.FigureOf(s.FigureId))).ToList();
+            table.Rods[s.RodIndex].Role, FigureIdentity.FigureOf(s.FigureId), s.Outcome)).ToList();
         return new FoosballResult(CurrentSchemaVersion, header.Fps, header.FrameStride, replay.FramesReplayed * frameSeconds,
             stats.Report(frameSeconds), list, Totals(list, TableSide.Left), Totals(list, TableSide.Right));
     }
@@ -61,7 +63,7 @@ public sealed record FoosballResult(
     private static PlayerShots Totals(IReadOnlyList<ShotEntry> shots, TableSide side)
     {
         var own = shots.Where(s => s.Side == side).ToList();
-        return new PlayerShots(own.Count, own.Count > 0 ? own.Max(s => s.Kmh) : null);
+        return new PlayerShots(own.Count, own.Count(s => s.Outcome == ShotOutcome.OnTarget), own.Count > 0 ? own.Max(s => s.Kmh) : null);
     }
 
     public void Save(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));

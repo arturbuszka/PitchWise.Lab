@@ -100,9 +100,9 @@ public sealed class PossessionStatsTests : IDisposable
     {
         var stats = new PossessionStats(_table);
         Feed(stats, 10, Owned(FigureIdentity.Id(0, 0), TeamId.A));
-        var shots = new List<ShotEntry> { new(1.0, 1.02, 7.5, TableSide.Left, RodRole.Attack, 1) };
+        var shots = new List<ShotEntry> { new(1.0, 1.02, 7.5, TableSide.Left, RodRole.Attack, 1, ShotOutcome.OnTarget) };
         var result = new FoosballResult(FoosballResult.CurrentSchemaVersion, Fps, 1, 10 / Fps, stats.Report(1 / Fps),
-            shots, new PlayerShots(1, 7.5), new PlayerShots(0, null));
+            shots, new PlayerShots(1, 1, 7.5), new PlayerShots(0, 0, null));
         var path = Path.Combine(_dir, AnalysisFolder.ResultFile);
 
         result.Save(path);
@@ -116,6 +116,7 @@ public sealed class PossessionStatsTests : IDisposable
         Assert.Equal(result.Possession.Rods, back.Possession.Rods);
         Assert.Contains("\"peak_seconds\"", json);
         Assert.Contains("\"rod\": \"attack\"", json);
+        Assert.Contains("\"outcome\": \"on_target\"", json);
         Assert.Equal(shots, back.Shots);
         Assert.Equal((result.ShotsLeft, result.ShotsRight), (back.ShotsLeft, back.ShotsRight));
     }
@@ -145,11 +146,11 @@ public sealed class PossessionStatsTests : IDisposable
         var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoSpeed);
 
         var shot = Assert.Single(result.Shots);
-        Assert.Equal((TableSide.Left, RodRole.Attack, 1), (shot.Side, shot.Rod, shot.Figure));
+        Assert.Equal((TableSide.Left, RodRole.Attack, 1, ShotOutcome.OnTarget), (shot.Side, shot.Rod, shot.Figure, shot.Outcome));
         Assert.InRange(shot.Seconds, 95 / Fps, 100 / Fps);
         Assert.InRange(shot.Kmh, 4, 6); // 5.4 km/h, the filter and the smoothing still catching up
-        Assert.Equal(new PlayerShots(1, shot.Kmh), result.ShotsLeft);
-        Assert.Equal(new PlayerShots(0, null), result.ShotsRight);
+        Assert.Equal(new PlayerShots(1, 1, shot.Kmh), result.ShotsLeft);
+        Assert.Equal(new PlayerShots(0, 0, null), result.ShotsRight);
     }
 
     private static ShotOptions RepoShots => ShotOptions.Load(Path.Combine(AppContext.BaseDirectory, "rules.json"));

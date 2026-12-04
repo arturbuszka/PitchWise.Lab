@@ -153,7 +153,8 @@ static class FoosballCommands
 
     private static void PrintShots(FoosballResult result)
     {
-        string Player(PlayerShots p) => p.FastestKmh is double fastest ? $"{p.Count}, fastest {fastest:F1} km/h" : $"{p.Count}";
+        string Player(PlayerShots p) => p.FastestKmh is double fastest
+            ? $"{p.Count} ({p.OnTarget} on target), fastest {fastest:F1} km/h" : $"{p.Count}";
         Console.WriteLine($"shots: Left {Player(result.ShotsLeft)}; Right {Player(result.ShotsRight)}");
     }
 

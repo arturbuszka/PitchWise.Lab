@@ -15,6 +15,17 @@
     // The smoothed speed of a kick peaks within a few frames; the peak is the shot's km/h.
     "peakSeconds": 0.05,
     // No second shot until the ball drops below minKmh or this long after the start.
-    "cooldownSeconds": 0.3
+    "cooldownSeconds": 0.3,
+
+    // Outcome (step 4.3c). After the peak the ball is followed for up to outcomeSeconds. Reaching the rival's
+    // goal zone (their goalkeeper rod plus goalZoneMargin toward the field) ends it: on target within the goal
+    // mouth plus goalMouthMargin, wide beside it. Before that, once its speed toward that goal drops below
+    // stopTowardKmh, the ball has stopped going there: within blockRodDistance of a rival rod it was blocked,
+    // of the shooter's own rod it was a pass (no shot), anywhere else wide.
+    "outcomeSeconds": 0.8,
+    "goalZoneMargin": 0.03,
+    "goalMouthMargin": 0.01,
+    "stopTowardKmh": 1.0,
+    "blockRodDistance": 0.03
   }
 }
