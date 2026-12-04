@@ -48,7 +48,8 @@ public sealed class FoosballAnalysisTests : IDisposable
         Assert.Equal(Frames, progress.Count);
         Assert.Equal(1.0, progress[^1].Fraction);
         foreach (var file in new[] { AnalysisFolder.SessionFile, AnalysisFolder.WorldStateFile, AnalysisFolder.ResultFile, AnalysisFolder.RenderFile,
-                     AnalysisFolder.CalibrationFile, AnalysisFolder.TableFile, AnalysisFolder.EngineFile, AnalysisFolder.TrackerFile })
+                     AnalysisFolder.CalibrationFile, AnalysisFolder.TableFile, AnalysisFolder.EngineFile, AnalysisFolder.TrackerFile,
+                     AnalysisFolder.RulesFile })
             Assert.True(File.Exists(Path.Combine(folder, file)), file);
         Assert.Equal(Path.GetFullPath(_video), AnalysisFolder.Load(folder).Video);
         Assert.Equal(Frames, WorldStateReplay.ReadObservations(Path.Combine(folder, AnalysisFolder.WorldStateFile)).Count());
@@ -58,6 +59,7 @@ public sealed class FoosballAnalysisTests : IDisposable
         var p = result.Possession;
         Assert.True(p.BallVisibleSeconds > 0);
         Assert.Equal(1.0, p.Left.Share + p.Right.Share + p.Loose.Share + p.Contested.Share, 9);
+        Assert.NotNull(result.Shots);
     }
 
     [Fact]

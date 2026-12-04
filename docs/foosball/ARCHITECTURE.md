@@ -145,6 +145,11 @@ Do tego czasu dane zbieramy na stole testowym.
   - Cel: wiedzieć, gdzie model zawodzi, zanim zbudujemy na nim resztę.
   - Zakres: recall piłki osobno dla: piłka swobodna, szybki strzał, częściowe zasłonięcie.
   - Gotowe, gdy: tabela wyników w `docs/foosball/eval.md` i decyzja: wystarczy / dooznaczyć dane.
+- [ ] **2.4 Klasa `hand`**
+  - Cel: reguły pomijają chwile, gdy ktoś przenosi piłkę ręką (w 4.3 ręka dawała fałszywe strzały).
+  - Zakres: dooznaczenie rąk na obecnych klatkach (plus klatki z rękami z filmów 4 i 5), dotrenowanie od `best-v4.pt`
+    z trzema klasami, eksport do ONNX 1280×736, detektor zwraca ręce, a informacja „ręka nad stołem” trafia do reguł (jak, do ustalenia: `FrameObservation` jest w Engine).
+  - Gotowe, gdy: recall piłki i figurek nie gorszy niż v4 (`eval.md`), ręce wykrywane na filmach 4 i 5.
 
 ### Etap 3 — Vision na nagraniach
 

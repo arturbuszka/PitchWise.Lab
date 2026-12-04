@@ -19,6 +19,7 @@ public sealed record AnalysisFolder(string Video)
     public const string TableFile = "table.json";
     public const string EngineFile = "engine.json";
     public const string TrackerFile = "tracker.json";
+    public const string RulesFile = "rules.json";
 
     /// <summary>Where the analysis of a recording goes by default: beside it, as <c>film.foosball/</c>.</summary>
     public static string ForVideo(string video) => Path.ChangeExtension(Path.GetFullPath(video), ".foosball");

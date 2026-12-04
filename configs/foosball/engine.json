@@ -31,5 +31,9 @@
   "releaseGrace": 0.15,
   // Figures of both players within 1 cm of the same distance: neither owns the ball.
   "contestedRadius": 0.1,
-  "contestMargin": 0.01
+  "contestMargin": 0.01,
+
+  // The engine drops a second event of a type within this time. Foosball rules hold their own cooldowns
+  // (rules.json), and shots come seconds apart or less, so the football default (1 s) would lose some.
+  "eventCooldownSeconds": 0
 }

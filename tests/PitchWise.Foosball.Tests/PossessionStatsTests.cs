@@ -1,4 +1,5 @@
 using PitchWise.Engine;
+using PitchWise.Foosball.Vision.Tracking;
 
 namespace PitchWise.Foosball.Tests;
 
@@ -81,7 +82,7 @@ public sealed class PossessionStatsTests : IDisposable
         }
         var engine = FoosballEngineConfig.Load(Path.Combine(AppContext.BaseDirectory, "engine.json"), _table);
 
-        var result = FoosballResult.FromWorldState(path, engine, _table);
+        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoSpeed);
 
         var p = result.Possession;
         Assert.Equal(2.0, result.DurationSeconds, 9);
@@ -99,7 +100,9 @@ public sealed class PossessionStatsTests : IDisposable
     {
         var stats = new PossessionStats(_table);
         Feed(stats, 10, Owned(FigureIdentity.Id(0, 0), TeamId.A));
-        var result = new FoosballResult(FoosballResult.CurrentSchemaVersion, Fps, 1, 10 / Fps, stats.Report(1 / Fps));
+        var shots = new List<ShotEntry> { new(1.0, 1.02, 7.5, TableSide.Left, RodRole.Attack, 1) };
+        var result = new FoosballResult(FoosballResult.CurrentSchemaVersion, Fps, 1, 10 / Fps, stats.Report(1 / Fps),
+            shots, new PlayerShots(1, 7.5), new PlayerShots(0, null));
         var path = Path.Combine(_dir, AnalysisFolder.ResultFile);
 
         result.Save(path);
@@ -111,7 +114,47 @@ public sealed class PossessionStatsTests : IDisposable
         var back = FoosballResult.Load(path);
         Assert.Equal(result.Possession.Left, back.Possession.Left);
         Assert.Equal(result.Possession.Rods, back.Possession.Rods);
+        Assert.Contains("\"peak_seconds\"", json);
+        Assert.Contains("\"rod\": \"attack\"", json);
+        Assert.Equal(shots, back.Shots);
+        Assert.Equal((result.ShotsLeft, result.ShotsRight), (back.ShotsLeft, back.ShotsRight));
     }
+
+    /// <summary>
+    /// Through the real engine with the repo's configs: a ball at rest in front of the Left attack's middle
+    /// figure, kicked at 1.5 m/s toward the Right goal.
+    /// </summary>
+    [Fact]
+    public void KickThroughTheRealEngineIsAShotInTheResult()
+    {
+        var path = Path.Combine(_dir, AnalysisFolder.WorldStateFile);
+        var attack = _table.Rods.Select((rod, i) => (rod, i)).Single(r => r.rod is { Owner: TableSide.Left, Role: RodRole.Attack });
+        using (var dump = new WorldStateJsonl(new StreamWriter(path),
+                   new WorldStateJsonl.Header(Fps, 1, _table.Length, _table.Width, NormalizedCoords: false), ownsWriter: true))
+        {
+            var x = attack.rod.X + 0.02;
+            for (var frame = 0; frame < 120; frame++)
+            {
+                if (frame >= 96) x += 1.5 / Fps; // the last 0.1 s
+                dump.Append(new FrameObservation(frame, frame / Fps, Figures(), new BallObservation(x, _table.Width / 2, 0.9, true),
+                    NormalizedCoords: false));
+            }
+        }
+        var engine = FoosballEngineConfig.Load(Path.Combine(AppContext.BaseDirectory, "engine.json"), _table);
+
+        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoSpeed);
+
+        var shot = Assert.Single(result.Shots);
+        Assert.Equal((TableSide.Left, RodRole.Attack, 1), (shot.Side, shot.Rod, shot.Figure));
+        Assert.InRange(shot.Seconds, 95 / Fps, 100 / Fps);
+        Assert.InRange(shot.Kmh, 4, 6); // 5.4 km/h, the filter and the smoothing still catching up
+        Assert.Equal(new PlayerShots(1, shot.Kmh), result.ShotsLeft);
+        Assert.Equal(new PlayerShots(0, null), result.ShotsRight);
+    }
+
+    private static ShotOptions RepoShots => ShotOptions.Load(Path.Combine(AppContext.BaseDirectory, "rules.json"));
+
+    private static BallSpeedOptions RepoSpeed => TrackerOptions.Load(Path.Combine(AppContext.BaseDirectory, "tracker.json")).Speed;
 
     /// <summary>Every figure of every rod, spaced around the middle of the table's width.</summary>
     private List<PlayerObservation> Figures()

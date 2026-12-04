@@ -6,6 +6,7 @@ using PitchWise.Foosball.Vision.Analysis;
 using PitchWise.Foosball.Vision.Calibration;
 using PitchWise.Foosball.Vision.Detection;
 using PitchWise.Foosball.Vision.Frames;
+using PitchWise.Foosball.Vision.Tracking;
 
 /// <summary>The <c>foosball</c> commands: offline analysis of table recordings.</summary>
 static class FoosballCommands
@@ -14,6 +15,7 @@ static class FoosballCommands
     public const string DefaultTableConfig = "configs/foosball/table.json";
     public const string DefaultEngineConfig = "configs/foosball/engine.json";
     public const string DefaultTrackerConfig = "configs/foosball/tracker.json";
+    public const string DefaultRulesConfig = "configs/foosball/rules.json";
 
     /// <summary>
     /// Runs the detector over a recording and writes it back with boxes drawn. Prints the share of
@@ -47,7 +49,8 @@ static class FoosballCommands
     /// </summary>
     public static int Track(string input, string output, string? calibration, string tableConfig, string engineConfig,
         string trackerConfig, string detectorConfig, int stride, int maxFrames) =>
-        RunAnalysis(input, calibration, tableConfig, engineConfig, trackerConfig, detectorConfig, (configs, detector, progress) =>
+        // Track writes no result, so the rules are not read.
+        RunAnalysis(input, calibration, tableConfig, engineConfig, trackerConfig, DefaultRulesConfig, detectorConfig, (configs, detector, progress) =>
         {
             var summary = FoosballAnalysis.Run(input, output, null, configs, detector, stride, maxFrames, progress);
             Console.WriteLine($"written: {output}");
@@ -63,22 +66,24 @@ static class FoosballCommands
     /// <param name="calibration">Null takes the recording's <c>film.calib.json</c>.</param>
     /// <param name="writeRender">False skips <c>render.mp4</c>, which PitchWise.App does not need.</param>
     public static int Analyze(string input, string? outDir, string? calibration, string tableConfig, string engineConfig,
-        string trackerConfig, string detectorConfig, int stride, int maxFrames, bool writeRender = true)
+        string trackerConfig, string rulesConfig, string detectorConfig, int stride, int maxFrames, bool writeRender = true)
     {
         var folder = outDir ?? AnalysisFolder.ForVideo(input);
         return RunAnalysis(input, calibration ?? AnalysisFolder.CalibrationForVideo(input), tableConfig, engineConfig,
-            trackerConfig, detectorConfig, (configs, detector, progress) =>
+            trackerConfig, rulesConfig, detectorConfig, (configs, detector, progress) =>
             {
                 var summary = FoosballAnalysis.RunToFolder(input, folder, configs, detector, stride, maxFrames, progress,
                     writeRender: writeRender);
                 Console.WriteLine($"written: {folder}");
-                PrintPossession(FoosballResult.Load(Path.Combine(folder, AnalysisFolder.ResultFile)));
+                var result = FoosballResult.Load(Path.Combine(folder, AnalysisFolder.ResultFile));
+                PrintPossession(result);
+                PrintShots(result);
                 return summary;
             });
     }
 
     private static int RunAnalysis(string input, string? calibration, string tableConfig, string engineConfig,
-        string trackerConfig, string detectorConfig,
+        string trackerConfig, string rulesConfig, string detectorConfig,
         Func<AnalysisConfigs, IFoosballDetector, Action<Mat, AnalysisProgress>, AnalysisSummary> run)
     {
         if (calibration is null || !File.Exists(calibration))
@@ -91,7 +96,7 @@ static class FoosballCommands
         Console.WriteLine($"{input}: detector on {detector.Provider}");
 
         var lastStep = -1;
-        var summary = run(new AnalysisConfigs(calibration, tableConfig, engineConfig, trackerConfig), detector, (_, p) =>
+        var summary = run(new AnalysisConfigs(calibration, tableConfig, engineConfig, trackerConfig, rulesConfig), detector, (_, p) =>
         {
             var step = (int)(p.Fraction * 20);
             if (step == lastStep) return;
@@ -115,10 +120,11 @@ static class FoosballCommands
 
     /// <summary>
     /// Recomputes <c>result.json</c> of an analysis folder from its <c>world_state.jsonl</c> with
-    /// <paramref name="engineConfig"/>, without the video: the loop for tuning engine thresholds. The config
-    /// is copied into the folder, so its snapshot keeps matching the result.
+    /// <paramref name="engineConfig"/> and <paramref name="rulesConfig"/>, without the video: the loop for tuning
+    /// thresholds. Both configs are copied into the folder, so its snapshots keep matching the result. Ball speed
+    /// settings come from the folder's own <c>tracker.json</c>, the ones its overlay was drawn with.
     /// </summary>
-    public static int Stats(string folder, string engineConfig)
+    public static int Stats(string folder, string engineConfig, string rulesConfig)
     {
         var worldState = Path.Combine(folder, AnalysisFolder.WorldStateFile);
         if (!File.Exists(worldState))
@@ -127,14 +133,28 @@ static class FoosballCommands
             return 1;
         }
         var table = TableModel.Load(Path.Combine(folder, AnalysisFolder.TableFile));
-        var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(engineConfig, table), table);
-        var snapshot = Path.Combine(folder, AnalysisFolder.EngineFile);
-        if (Path.GetFullPath(engineConfig) != Path.GetFullPath(snapshot))
-            File.Copy(engineConfig, snapshot, overwrite: true);
+        var speed = TrackerOptions.Load(Path.Combine(folder, AnalysisFolder.TrackerFile)).Speed;
+        var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(engineConfig, table), table,
+            ShotOptions.Load(rulesConfig), speed);
+        Snapshot(engineConfig, Path.Combine(folder, AnalysisFolder.EngineFile));
+        Snapshot(rulesConfig, Path.Combine(folder, AnalysisFolder.RulesFile));
         result.Save(Path.Combine(folder, AnalysisFolder.ResultFile));
         PrintPossession(result);
+        PrintShots(result);
         Console.WriteLine($"written: {Path.Combine(folder, AnalysisFolder.ResultFile)}");
         return 0;
+    }
+
+    private static void Snapshot(string config, string snapshot)
+    {
+        if (Path.GetFullPath(config) != Path.GetFullPath(snapshot))
+            File.Copy(config, snapshot, overwrite: true);
+    }
+
+    private static void PrintShots(FoosballResult result)
+    {
+        string Player(PlayerShots p) => p.FastestKmh is double fastest ? $"{p.Count}, fastest {fastest:F1} km/h" : $"{p.Count}";
+        Console.WriteLine($"shots: Left {Player(result.ShotsLeft)}; Right {Player(result.ShotsRight)}");
     }
 
     private static void PrintPossession(FoosballResult result)

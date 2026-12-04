@@ -10,14 +10,15 @@ using PitchWise.Foosball.Vision.Tracking;
 namespace PitchWise.Foosball.Vision.Analysis;
 
 /// <summary>Config files one analysis is made with.</summary>
-public sealed record AnalysisConfigs(string Calibration, string Table, string Engine, string Tracker)
+public sealed record AnalysisConfigs(string Calibration, string Table, string Engine, string Tracker, string Rules)
 {
-    /// <summary>The table, engine and tracker configs of a <c>configs/foosball</c> folder.</summary>
+    /// <summary>The table, engine, tracker and rules configs of a <c>configs/foosball</c> folder.</summary>
     public static AnalysisConfigs FromDirectory(string configDirectory, string calibration) => new(
         calibration,
         Path.Combine(configDirectory, "table.json"),
         Path.Combine(configDirectory, "engine.json"),
-        Path.Combine(configDirectory, "tracker.json"));
+        Path.Combine(configDirectory, "tracker.json"),
+        Path.Combine(configDirectory, "rules.json"));
 }
 
 /// <param name="Processed">Frames analysed so far.</param>
@@ -83,7 +84,8 @@ public static class FoosballAnalysis
             configs, detector, stride, maxFrames, onFrame, cancellation, frameInterval);
 
         var table = TableModel.Load(configs.Table);
-        FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(configs.Engine, table), table)
+        FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(configs.Engine, table), table,
+                ShotOptions.Load(configs.Rules), TrackerOptions.Load(configs.Tracker).Speed)
             .Save(Path.Combine(folder, AnalysisFolder.ResultFile));
 
         // Snapshots, so the folder still describes this run after the configs in the repo change.
@@ -91,6 +93,7 @@ public static class FoosballAnalysis
         File.Copy(configs.Table, Path.Combine(folder, AnalysisFolder.TableFile), overwrite: true);
         File.Copy(configs.Engine, Path.Combine(folder, AnalysisFolder.EngineFile), overwrite: true);
         File.Copy(configs.Tracker, Path.Combine(folder, AnalysisFolder.TrackerFile), overwrite: true);
+        File.Copy(configs.Rules, Path.Combine(folder, AnalysisFolder.RulesFile), overwrite: true);
         new AnalysisFolder(Path.GetFullPath(video)).Save(folder);
         return summary;
     }

@@ -4,6 +4,15 @@ using PitchWise.Engine;
 
 namespace PitchWise.Foosball;
 
+/// <summary>One shot, see <see cref="ShotRule"/>.</summary>
+/// <param name="Seconds">The kick: where the speed began to rise.</param>
+/// <param name="PeakSeconds">Time of the highest speed, <paramref name="Kmh"/>.</param>
+/// <param name="Figure">Index of the figure on its rod, 0-based from y = 0.</param>
+public sealed record ShotEntry(double Seconds, double PeakSeconds, double Kmh, TableSide Side, RodRole Rod, int Figure);
+
+/// <param name="FastestKmh">Null without a shot.</param>
+public sealed record PlayerShots(int Count, double? FastestKmh);
+
 /// <summary>
 /// What a foosball analysis writes to <c>result.json</c>: the match statistics, for programs that read
 /// the analysis folder. Same conventions as football's <c>AnalysisResult</c> (snake_case, a schema version
@@ -15,7 +24,10 @@ public sealed record FoosballResult(
     double Fps,
     int Stride,
     double DurationSeconds,
-    PossessionReport Possession)
+    PossessionReport Possession,
+    IReadOnlyList<ShotEntry> Shots,
+    PlayerShots ShotsLeft,
+    PlayerShots ShotsRight)
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -30,14 +42,26 @@ public sealed record FoosballResult(
     /// Replays <paramref name="worldStatePath"/> through a fresh engine with <paramref name="engine"/>.
     /// Replaying rather than collecting during the analysis means new thresholds need no new pass over the video.
     /// </summary>
-    public static FoosballResult FromWorldState(string worldStatePath, EngineConfig engine, TableModel table)
+    /// <param name="speed">The ball speed settings of the analysis (<c>tracker.json</c>), so shots read the overlay's km/h.</param>
+    public static FoosballResult FromWorldState(string worldStatePath, EngineConfig engine, TableModel table,
+        ShotOptions shot, BallSpeedOptions speed)
     {
         var stats = new PossessionStats(table);
-        var replay = WorldStateReplay.Run(worldStatePath, [], engine, stats.Add);
+        var shots = new ShotRule(shot, speed, table);
+        var replay = WorldStateReplay.Run(worldStatePath, [shots], engine, stats.Add);
         var header = replay.Header;
         var frameSeconds = header.FrameStride / header.Fps;
+        // From the rule rather than the replay's events: RuleEngine may drop events within its own cooldown.
+        var list = shots.Shots.Select(s => new ShotEntry(s.StartSeconds, s.PeakSeconds, s.Kmh, s.Side,
+            table.Rods[s.RodIndex].Role, FigureIdentity.FigureOf(s.FigureId))).ToList();
         return new FoosballResult(CurrentSchemaVersion, header.Fps, header.FrameStride, replay.FramesReplayed * frameSeconds,
-            stats.Report(frameSeconds));
+            stats.Report(frameSeconds), list, Totals(list, TableSide.Left), Totals(list, TableSide.Right));
+    }
+
+    private static PlayerShots Totals(IReadOnlyList<ShotEntry> shots, TableSide side)
+    {
+        var own = shots.Where(s => s.Side == side).ToList();
+        return new PlayerShots(own.Count, own.Count > 0 ? own.Max(s => s.Kmh) : null);
     }
 
     public void Save(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));

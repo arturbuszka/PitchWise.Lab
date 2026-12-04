@@ -8,7 +8,7 @@ namespace PitchWise.App.Core.Foosball;
 /// Where the App finds what a foosball analysis is made with: the configs of <c>configs/foosball</c>
 /// and the detector they name.
 /// </summary>
-/// <param name="ConfigDirectory">Holds table, engine, tracker and detector json.</param>
+/// <param name="ConfigDirectory">Holds table, engine, tracker, rules and detector json.</param>
 /// <param name="ModelRoot">Base of a relative <c>modelPath</c> in detector.json; the CLI resolves it against
 /// the repo it is run from, the App against the repo it was built in.</param>
 /// <param name="CreateDetector">Opens the detector; called on the analysis thread, disposed when the run ends.</param>
