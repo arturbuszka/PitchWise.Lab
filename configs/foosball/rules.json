@@ -1,4 +1,4 @@
-// Foosball rules (steps 4.3-4.4), km/h and seconds. Speeds are the smoothed ones from BallSpeedMeter, whose
+// Foosball rules (steps 4.3-4.6), km/h and seconds. Speeds are the smoothed ones from BallSpeedMeter, whose
 // settings stay in tracker.json. Tuned on films 4 and 5 (slow play) in step 4.3d, see docs/foosball/shots.md.
 {
   "shot": {
@@ -51,5 +51,10 @@
     "rearmDistance": 0.1,
     // The scorer's shot that started at most this long before the crossing, whatever its outcome, is the author.
     "scorerSeconds": 1.5
+  },
+  "heatmap": {
+    // Step 4.6: the measured ball's time per square cell of this side (metres), about half a ball wide; on the
+    // test table 39 x 23 cells.
+    "cellSize": 0.015
   }
 }

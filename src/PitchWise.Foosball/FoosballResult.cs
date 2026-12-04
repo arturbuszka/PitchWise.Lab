@@ -40,7 +40,8 @@ public sealed record FoosballResult(
     PlayerShots ShotsLeft,
     PlayerShots ShotsRight,
     IReadOnlyList<GoalEntry> Goals,
-    Score Score)
+    Score Score,
+    HeatmapReport Heatmap)
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -57,13 +58,18 @@ public sealed record FoosballResult(
     /// </summary>
     /// <param name="speed">The ball speed settings of the analysis (<c>tracker.json</c>), so shots read the overlay's km/h.</param>
     public static FoosballResult FromWorldState(string worldStatePath, EngineConfig engine, TableModel table,
-        ShotOptions shot, GoalOptions goal, BallSpeedOptions speed)
+        ShotOptions shot, GoalOptions goal, HeatmapOptions heatmap, BallSpeedOptions speed)
     {
         var stats = new PossessionStats(table);
         var shots = new ShotRule(shot, speed, table);
         // After the shot rule, so a goal finds the shot that crossed the line on the same frame.
         var goals = new GoalRule(goal, shots, table);
-        var replay = WorldStateReplay.Run(worldStatePath, [shots, goals], engine, stats.Add);
+        var map = new BallHeatmap(heatmap, table);
+        var replay = WorldStateReplay.Run(worldStatePath, [shots, goals], engine, state =>
+        {
+            stats.Add(state);
+            map.Add(state);
+        });
         var header = replay.Header;
         var frameSeconds = header.FrameStride / header.Fps;
         // From the rule rather than the replay's events: RuleEngine may drop events within its own cooldown.
@@ -74,7 +80,8 @@ public sealed record FoosballResult(
             g.FigureId is int figure ? FigureIdentity.FigureOf(figure) : null, g.ShotKmh)).ToList();
         return new FoosballResult(CurrentSchemaVersion, header.Fps, header.FrameStride, replay.FramesReplayed * frameSeconds,
             stats.Report(frameSeconds), list, Totals(list, TableSide.Left), Totals(list, TableSide.Right),
-            goalList, new Score(goalList.Count(g => g.Side == TableSide.Left), goalList.Count(g => g.Side == TableSide.Right)));
+            goalList, new Score(goalList.Count(g => g.Side == TableSide.Left), goalList.Count(g => g.Side == TableSide.Right)),
+            map.Report(frameSeconds));
     }
 
     private static PlayerShots Totals(IReadOnlyList<ShotEntry> shots, TableSide side)

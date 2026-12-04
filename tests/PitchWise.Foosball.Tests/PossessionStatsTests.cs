@@ -82,7 +82,7 @@ public sealed class PossessionStatsTests : IDisposable
         }
         var engine = FoosballEngineConfig.Load(Path.Combine(AppContext.BaseDirectory, "engine.json"), _table);
 
-        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoGoals, RepoSpeed);
+        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoGoals, RepoHeatmap, RepoSpeed);
 
         var p = result.Possession;
         Assert.Equal(2.0, result.DurationSeconds, 9);
@@ -104,7 +104,8 @@ public sealed class PossessionStatsTests : IDisposable
         var result = new FoosballResult(FoosballResult.CurrentSchemaVersion, Fps, 1, 10 / Fps, stats.Report(1 / Fps),
             shots, new PlayerShots(1, 1, 7.5), new PlayerShots(0, 0, null),
             [new GoalEntry(1.1, TableSide.Left, RodRole.Attack, 1, 7.5), new GoalEntry(3.0, TableSide.Right, null, null, null)],
-            new Score(1, 1));
+            new Score(1, 1),
+            new HeatmapReport(0.3, 2, 1, [[1.5, 0.5]], 2.0, 0.75, 0.25));
         var path = Path.Combine(_dir, AnalysisFolder.ResultFile);
 
         result.Save(path);
@@ -125,6 +126,9 @@ public sealed class PossessionStatsTests : IDisposable
         Assert.Contains("\"rod\": null", json);
         Assert.Equal(result.Goals, back.Goals);
         Assert.Equal(new Score(1, 1), back.Score);
+        Assert.Contains("\"left_half\": 0.75", json);
+        Assert.Equal(result.Heatmap.Seconds, back.Heatmap.Seconds);
+        Assert.Equal(result.Heatmap with { Seconds = [] }, back.Heatmap with { Seconds = [] });
     }
 
     /// <summary>
@@ -149,7 +153,7 @@ public sealed class PossessionStatsTests : IDisposable
         }
         var engine = FoosballEngineConfig.Load(Path.Combine(AppContext.BaseDirectory, "engine.json"), _table);
 
-        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoGoals, RepoSpeed);
+        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoGoals, RepoHeatmap, RepoSpeed);
 
         var shot = Assert.Single(result.Shots);
         Assert.Equal((TableSide.Left, RodRole.Attack, 1, ShotOutcome.OnTarget), (shot.Side, shot.Rod, shot.Figure, shot.Outcome));
@@ -178,7 +182,7 @@ public sealed class PossessionStatsTests : IDisposable
         }
         var engine = FoosballEngineConfig.Load(Path.Combine(AppContext.BaseDirectory, "engine.json"), _table);
 
-        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoGoals, RepoSpeed);
+        var result = FoosballResult.FromWorldState(path, engine, _table, RepoShots, RepoGoals, RepoHeatmap, RepoSpeed);
 
         var shot = Assert.Single(result.Shots);
         var goal = Assert.Single(result.Goals);
@@ -187,6 +191,8 @@ public sealed class PossessionStatsTests : IDisposable
         Assert.InRange(goal.Seconds, shot.Seconds, shot.Seconds + 0.15); // 0.135 m to the line at 2 m/s
         Assert.Equal(new Score(1, 0), result.Score);
     }
+
+    private static HeatmapOptions RepoHeatmap => HeatmapOptions.Load(Path.Combine(AppContext.BaseDirectory, "rules.json"));
 
     private static GoalOptions RepoGoals => GoalOptions.Load(Path.Combine(AppContext.BaseDirectory, "rules.json"));
 

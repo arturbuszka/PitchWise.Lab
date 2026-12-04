@@ -136,7 +136,7 @@ static class FoosballCommands
         var table = TableModel.Load(Path.Combine(folder, AnalysisFolder.TableFile));
         var speed = TrackerOptions.Load(Path.Combine(folder, AnalysisFolder.TrackerFile)).Speed;
         var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(engineConfig, table), table,
-            ShotOptions.Load(rulesConfig), GoalOptions.Load(rulesConfig), speed);
+            ShotOptions.Load(rulesConfig), GoalOptions.Load(rulesConfig), HeatmapOptions.Load(rulesConfig), speed);
         Snapshot(engineConfig, Path.Combine(folder, AnalysisFolder.EngineFile));
         Snapshot(rulesConfig, Path.Combine(folder, AnalysisFolder.RulesFile));
         result.Save(Path.Combine(folder, AnalysisFolder.ResultFile));

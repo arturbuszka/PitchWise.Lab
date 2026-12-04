@@ -85,7 +85,7 @@ public static class FoosballAnalysis
 
         var table = TableModel.Load(configs.Table);
         FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(configs.Engine, table), table,
-                ShotOptions.Load(configs.Rules), GoalOptions.Load(configs.Rules), TrackerOptions.Load(configs.Tracker).Speed)
+                ShotOptions.Load(configs.Rules), GoalOptions.Load(configs.Rules), HeatmapOptions.Load(configs.Rules), TrackerOptions.Load(configs.Tracker).Speed)
             .Save(Path.Combine(folder, AnalysisFolder.ResultFile));
 
         // Snapshots, so the folder still describes this run after the configs in the repo change.

@@ -7,7 +7,10 @@ namespace PitchWise.Foosball;
 /// <c>rules.json</c> as a whole. Every section is read through it, because a misspelt key must fail and so
 /// each section's loader has to know the others are not typos.
 /// </summary>
-internal sealed record RulesFile([property: JsonRequired] ShotOptions Shot, [property: JsonRequired] GoalOptions Goal)
+internal sealed record RulesFile(
+    [property: JsonRequired] ShotOptions Shot,
+    [property: JsonRequired] GoalOptions Goal,
+    [property: JsonRequired] HeatmapOptions Heatmap)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
