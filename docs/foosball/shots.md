@@ -120,4 +120,13 @@ dotnet run --project src/PitchWise.Cli -c Release -- foosball stats <folder anal
 ```
 
 liczy `result.json` z `world_state.jsonl` w kilka sekund. Ustawienia prędkości bierze z `tracker.json` w folderze.
-Porównanie z listami robił jednorazowy skrypt (poza repo) według reguł z sekcji „Wyniki”.
+Porównanie z listą i arkusze kadrów (Python z numpy i cv2, uruchamiany z `-I`):
+
+```bash
+python -I tools/foosball/compare_shots.py <folder analizy>/result.json docs/foosball/shots/film5.csv
+python -I tools/foosball/shot_sheets.py <wideo> <folder analizy> <katalog wyjściowy> [czasy...]
+```
+
+`compare_shots.py` liczy trafione, przegapione, fałszywe i zgodność wyniku według reguł z sekcji „Wyniki”.
+`shot_sheets.py` robi dla każdego strzału kadry na starcie, w szczycie oraz 0.25 s i 0.5 s po nim, z drążkiem
+autora i śladem piłki.
