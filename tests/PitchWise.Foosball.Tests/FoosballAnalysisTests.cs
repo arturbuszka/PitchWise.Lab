@@ -3,6 +3,7 @@ using OpenCvSharp;
 using PitchWise.Engine;
 using PitchWise.Foosball.Vision.Analysis;
 using PitchWise.Foosball.Vision.Detection;
+using PitchWise.Foosball.Vision.Frames;
 
 namespace PitchWise.Foosball.Tests;
 
@@ -77,6 +78,35 @@ public sealed class FoosballAnalysisTests : IDisposable
         Assert.True(File.Exists(Path.Combine(folder, AnalysisFolder.SessionFile)));
         Assert.Equal(withRender, File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile)).Skip(1));
         Assert.Equal(1, shown); // only the first frame, the interval never passes
+    }
+
+    [Fact]
+    public void AnEndlessSourceGivesTheSameObservationsWithUnknownProgress()
+    {
+        var folder = AnalysisFolder.ForVideo(_video);
+        FoosballAnalysis.RunToFolder(_video, folder, _configs, new MovingBall(), writeRender: false);
+        var fromFile = File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile));
+        var worldState = Path.Combine(_dir, "camera.jsonl");
+        var progress = new List<AnalysisProgress>();
+
+        using (var source = new UncountedSource(new VideoFileFrameSource(_video)))
+            FoosballAnalysis.Run(source, null, worldState, _configs, new MovingBall(), onFrame: (_, p) => progress.Add(p));
+
+        Assert.Equal(fromFile, File.ReadAllLines(worldState));
+        Assert.Equal(Frames, progress.Count);
+        Assert.All(progress, p => Assert.Equal((0, 0.0), (p.Planned, p.Fraction)));
+    }
+
+    [Fact]
+    public void MaxFramesBoundsTheProgressOfAnEndlessSource()
+    {
+        var progress = new List<AnalysisProgress>();
+
+        using (var source = new UncountedSource(new VideoFileFrameSource(_video)))
+            FoosballAnalysis.Run(source, null, null, _configs, new MovingBall(), maxFrames: 5, onFrame: (_, p) => progress.Add(p));
+
+        Assert.Equal(5, progress.Count);
+        Assert.Equal((5, 1.0), (progress[^1].Planned, progress[^1].Fraction));
     }
 
     [Fact]
@@ -208,6 +238,17 @@ public sealed class FoosballAnalysisTests : IDisposable
         }
 
         public void Dispose() { }
+    }
+
+    /// <summary>A recording that hides its length, as a live camera would.</summary>
+    private sealed class UncountedSource(IFrameSource inner) : IFrameSource
+    {
+        public double Fps => inner.Fps;
+        public int Width => inner.Width;
+        public int Height => inner.Height;
+        public long? FrameCount => null;
+        public IEnumerable<VideoFrame> ReadFrames() => inner.ReadFrames();
+        public void Dispose() => inner.Dispose();
     }
 
     private sealed class MovingBall : IFoosballDetector

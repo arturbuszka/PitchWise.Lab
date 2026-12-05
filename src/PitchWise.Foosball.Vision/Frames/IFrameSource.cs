@@ -10,6 +10,9 @@ public interface IFrameSource : IDisposable
     int Width { get; }
     int Height { get; }
 
+    /// <summary>Frames the stream will give, when known: a recording knows, a live camera does not.</summary>
+    long? FrameCount { get; }
+
     /// <summary>Frames in order until the stream ends. Each frame owns its image; dispose it when done.</summary>
     IEnumerable<VideoFrame> ReadFrames();
 }

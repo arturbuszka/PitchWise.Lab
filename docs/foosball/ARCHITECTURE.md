@@ -289,6 +289,12 @@ Do tego czasu dane zbieramy na stole testowym.
   - Cel: ten sam pipeline na żywo.
   - Zakres: implementacja źródła klatek dla kamery, pomiar rzeczywistego fps.
   - Gotowe, gdy: stabilne 120 fps przez 10 minut.
+  - Kamera: Decxin 3081 V1 (AR0234, migawka globalna), MJPEG 1280×720 przy 120 fps. Mimo złącza „USB3.0” zgłasza
+    się jako USB 2, ale strumień ma ok. 17 Mb/s, więc to wystarcza (pomiar ffmpeg: 120 fps przez 20 s).
+  - [x] 6.1a `FoosballAnalysis.Run` przyjmuje dowolne `IFrameSource`. `IFrameSource.FrameCount` jest `null` dla
+    źródła bez końca, a postęp ma wtedy `Planned` = 0.
+  - [ ] 6.1b `CameraFrameSource` i `configs/foosball/camera.json`.
+  - [ ] 6.1c Pomiar fps i komenda `foosball camera`, wynik w `camera.md`.
 - [ ] **6.2 Host: pipeline na żywo**
   - Cel: działający system bez UI.
   - Zakres: usługa łącząca kamerę, detekcję, Engine i sprzęt. Gol z IR scalany z obrazem.
