@@ -1,0 +1,14 @@
+// Overhead camera for live play (step 6.1). Decxin 3081 V1 (AR0234, global shutter): MJPEG 1280x720 is its
+// only 120 fps mode, and it fits USB 2 (~17 Mb/s). Exposure is in 100 µs units: 80 = 8 ms, under the 8.3 ms
+// a frame lasts at 120 fps. Gain and focus stay with the camera until set for the table (null).
+{
+  "device": "DECXIN Camera",
+  "width": 1280,
+  "height": 720,
+  "fps": 120,
+  "fourCC": "MJPG",
+  "bufferCount": 4,
+  "exposure": 80,
+  "gain": null,
+  "focus": null
+}

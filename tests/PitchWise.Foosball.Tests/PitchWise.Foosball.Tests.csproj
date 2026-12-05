@@ -21,6 +21,7 @@
     <None Include="..\..\configs\foosball\engine.json" Link="engine.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\configs\foosball\tracker.json" Link="tracker.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\configs\foosball\rules.json" Link="rules.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\configs\foosball\camera.json" Link="camera.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Data\frames\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

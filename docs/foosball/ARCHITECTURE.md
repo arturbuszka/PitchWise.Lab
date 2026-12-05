@@ -293,7 +293,10 @@ Do tego czasu dane zbieramy na stole testowym.
     się jako USB 2, ale strumień ma ok. 17 Mb/s, więc to wystarcza (pomiar ffmpeg: 120 fps przez 20 s).
   - [x] 6.1a `FoosballAnalysis.Run` przyjmuje dowolne `IFrameSource`. `IFrameSource.FrameCount` jest `null` dla
     źródła bez końca, a postęp ma wtedy `Planned` = 0.
-  - [ ] 6.1b `CameraFrameSource` i `configs/foosball/camera.json`.
+  - [x] 6.1b `CameraFrameSource` (V4L2 przez OpenCV) i `configs/foosball/camera.json` (urządzenie po nazwie, tryb,
+    ekspozycja, wzmocnienie, fokus). Ustawienia, których kamera nie przyjęła, są w `Mismatches`. Czas klatki to
+    znacznik ze sterownika: średnio 8,33 ms, maks. 12 ms. Brak klatek kończy się wyjątkiem po ok. 10 s (timeout
+    OpenCV, nie da się go ustawić z OpenCvSharp).
   - [ ] 6.1c Pomiar fps i komenda `foosball camera`, wynik w `camera.md`.
 - [ ] **6.2 Host: pipeline na żywo**
   - Cel: działający system bez UI.
