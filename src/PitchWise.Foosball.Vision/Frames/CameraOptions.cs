@@ -13,6 +13,7 @@ namespace PitchWise.Foosball.Vision.Frames;
 /// <param name="Exposure">Manual exposure in 100 µs units; null leaves the camera's automatic exposure. At 120 fps it must stay at or below 83.</param>
 /// <param name="Gain">Sensor gain; null leaves it as it is.</param>
 /// <param name="Focus">Fixed focus; null leaves the camera's autofocus, which may hunt over a still table.</param>
+/// <param name="Stability">When the frame rate counts as stable; required in the file, optional only for code that never measures.</param>
 public sealed record CameraOptions(
     [property: JsonRequired] string Device,
     [property: JsonRequired] int Width,
@@ -22,7 +23,8 @@ public sealed record CameraOptions(
     int BufferCount = 4,
     int? Exposure = null,
     int? Gain = null,
-    int? Focus = null)
+    int? Focus = null,
+    [property: JsonRequired] FrameRateOptions? Stability = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -40,6 +42,8 @@ public sealed record CameraOptions(
             throw new InvalidDataException($"Width, height, fps and bufferCount must be positive in {path}");
         if (options.FourCC.Length != 4)
             throw new InvalidDataException($"FourCC must have four characters, got '{options.FourCC}' in {path}");
+        if (options.Stability is null)
+            throw new InvalidDataException($"Missing stability section in {path}");
         if (options.Exposure <= 0)
             throw new InvalidDataException($"Exposure must be positive in {path}");
         return options;

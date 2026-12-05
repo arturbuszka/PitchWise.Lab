@@ -285,7 +285,7 @@ Do tego czasu dane zbieramy na stole testowym.
 
 ### Etap 6 — Na żywo w barze
 
-- [ ] **6.1 Źródło klatek z kamery**
+- [x] **6.1 Źródło klatek z kamery**
   - Cel: ten sam pipeline na żywo.
   - Zakres: implementacja źródła klatek dla kamery, pomiar rzeczywistego fps.
   - Gotowe, gdy: stabilne 120 fps przez 10 minut.
@@ -297,7 +297,10 @@ Do tego czasu dane zbieramy na stole testowym.
     ekspozycja, wzmocnienie, fokus). Ustawienia, których kamera nie przyjęła, są w `Mismatches`. Czas klatki to
     znacznik ze sterownika: średnio 8,33 ms, maks. 12 ms. Brak klatek kończy się wyjątkiem po ok. 10 s (timeout
     OpenCV, nie da się go ustawić z OpenCvSharp).
-  - [ ] 6.1c Pomiar fps i komenda `foosball camera`, wynik w `camera.md`.
+  - [x] 6.1c `FrameRateMeter` i komenda `foosball camera`, progi w sekcji `stability` w `camera.json`.
+  - Wynik: 10 minut, 72 047 klatek, 120,08 fps, najmniej 119 w sekundzie, 0 zgubionych (`camera.md`). Pomiar był na
+    ciemnej scenie, więc trzeba go powtórzyć nad oświetlonym stołem. Detekcja nie nadąża za 120 fps (ok. 20 klatek/s),
+    to temat 6.2.
 - [ ] **6.2 Host: pipeline na żywo**
   - Cel: działający system bez UI.
   - Zakres: usługa łącząca kamerę, detekcję, Engine i sprzęt. Gol z IR scalany z obrazem.

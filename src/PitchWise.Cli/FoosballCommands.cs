@@ -16,6 +16,67 @@ static class FoosballCommands
     public const string DefaultEngineConfig = "configs/foosball/engine.json";
     public const string DefaultTrackerConfig = "configs/foosball/tracker.json";
     public const string DefaultRulesConfig = "configs/foosball/rules.json";
+    public const string DefaultCameraConfig = "configs/foosball/camera.json";
+
+    /// <summary>
+    /// Reads the camera for <paramref name="seconds"/> after its warm-up and checks the frame rate against the
+    /// stability section of the config (step 6.1). Only reads and drops frames, so it measures the source alone.
+    /// Ctrl+C ends early with the report so far. Returns 0 when stable.
+    /// </summary>
+    /// <param name="snapshot">Saves the first frame after the warm-up, e.g. for calibrating the table.</param>
+    public static int Camera(string cameraConfig, double seconds, string? snapshot)
+    {
+        var options = CameraOptions.Load(cameraConfig);
+        var stability = options.Stability!;
+        using var source = new CameraFrameSource(options);
+        Console.WriteLine($"{source.Device}: {source.Width}x{source.Height} at {source.Fps:F0} fps, " +
+            $"measuring {seconds:F0} s after {stability.WarmupSeconds:F0} s warm-up");
+        foreach (var mismatch in source.Mismatches) Console.WriteLine($"  warning: {mismatch}");
+
+        var stop = false;
+        ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stop = true; };
+        Console.CancelKeyPress += onCancel;
+        try
+        {
+            var meter = new FrameRateMeter(source.Fps, stability);
+            var end = stability.WarmupSeconds + seconds;
+            var nextLine = stability.WarmupSeconds + 10;
+            long framesAtLine = 0;
+            foreach (var frame in source.ReadFrames())
+                using (frame)
+                {
+                    var t = frame.Timestamp.TotalSeconds;
+                    if (t >= end || stop) break;
+                    meter.Add(frame.Timestamp);
+                    if (snapshot is not null && t >= stability.WarmupSeconds)
+                    {
+                        Cv2.ImWrite(snapshot, frame.Image);
+                        Console.WriteLine($"  snapshot: {snapshot}");
+                        snapshot = null;
+                    }
+                    if (t >= nextLine)
+                    {
+                        var r = meter.Report();
+                        Console.WriteLine($"  {r.Seconds,5:F0} s: last 10 s {(r.Frames - framesAtLine) / 10.0:F1} fps, " +
+                            $"min/s {r.MinSecondFps}, dropped {r.Dropped}, max gap {r.MaxGapMs:F1} ms");
+                        framesAtLine = r.Frames;
+                        nextLine += 10;
+                    }
+                }
+
+            var report = meter.Report();
+            Console.WriteLine($"frames: {report.Frames} in {report.Seconds:F1} s, mean {report.MeanFps:F2} fps, " +
+                $"fewest in a second {report.MinSecondFps?.ToString() ?? "-"} (need {stability.MinSecondFps})");
+            Console.WriteLine($"dropped: {report.Dropped} ({100 * report.DroppedShare:F3}%, allowed {100 * stability.MaxDroppedShare:F3}%), " +
+                $"longest gap {report.MaxGapMs:F1} ms");
+            Console.WriteLine(report.Stable ? "STABLE" : "NOT STABLE");
+            return report.Stable ? 0 : 1;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= onCancel;
+        }
+    }
 
     /// <summary>
     /// Runs the detector over a recording and writes it back with boxes drawn. Prints the share of

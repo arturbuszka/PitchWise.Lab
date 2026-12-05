@@ -16,17 +16,31 @@ public sealed class CameraOptionsTests : IDisposable
         Assert.Null(options.Focus);
     }
 
+    private const string Stability =
+        """ "stability": { "warmupSeconds": 3, "minSecondFps": 118, "maxDroppedShare": 0.001, "gapPeriods": 1.5 } """;
+
     [Theory]
-    [InlineData("""{ "device": "x", "width": 1280, "height": 720, "fps": 120, "exposur": 80 }""")] // misspelt
-    [InlineData("""{ "device": "x", "width": 1280, "height": 720 }""")] // no fps
-    [InlineData("""{ "device": "x", "width": 1280, "height": 720, "fps": 120, "fourCC": "MJPEG" }""")]
-    [InlineData("""{ "device": "x", "width": 1280, "height": 720, "fps": 120, "exposure": 0 }""")]
+    [InlineData("""{ "device": "x", "width": 1280, "height": 720, "fps": 120, "exposur": 80, STABILITY }""")] // misspelt
+    [InlineData("""{ "device": "x", "width": 1280, "height": 720, STABILITY }""")] // no fps
+    [InlineData("""{ "device": "x", "width": 1280, "height": 720, "fps": 120, "fourCC": "MJPEG", STABILITY }""")]
+    [InlineData("""{ "device": "x", "width": 1280, "height": 720, "fps": 120, "exposure": 0, STABILITY }""")]
+    [InlineData("""{ "device": "x", "width": 1280, "height": 720, "fps": 120 }""")] // no stability
+    [InlineData("""{ "device": "x", "width": 1280, "height": 720, "fps": 120, "stability": { "warmupSeconds": 3 } }""")]
     public void RejectsABrokenConfig(string json)
     {
         var path = Path.Combine(_dir, "camera.json");
-        File.WriteAllText(path, json);
+        File.WriteAllText(path, json.Replace("STABILITY", Stability));
 
         Assert.ThrowsAny<Exception>(() => CameraOptions.Load(path));
+    }
+
+    [Fact]
+    public void AcceptsAMinimalConfig()
+    {
+        var path = Path.Combine(_dir, "camera.json");
+        File.WriteAllText(path, $$"""{ "device": "x", "width": 1280, "height": 720, "fps": 120, {{Stability}} }""");
+
+        Assert.Equal(118, CameraOptions.Load(path).Stability!.MinSecondFps);
     }
 
     [Fact]
