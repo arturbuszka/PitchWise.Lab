@@ -1,0 +1,146 @@
+using System.Runtime.ExceptionServices;
+
+namespace PitchWise.Foosball.Vision.Frames;
+
+/// <summary>
+/// Puts a live source, a camera, on its own thread, so the analysis always gets the newest frames: the
+/// camera keeps running at its own rate, and when the analysis falls behind, the oldest waiting frames are
+/// dropped and counted, never the new ones (step 6.2a, <c>docs/foosball/live.md</c>).
+/// </summary>
+/// <remarks>
+/// Frames keep the index and time the camera gave them, so with every <paramref name="stride"/>-th frame
+/// taken here, <c>FoosballAnalysis.Run</c> called with the same stride lets all of them through and writes
+/// the camera's fps and the stride, as for a recording. Dropped frames leave a gap in the indices.
+/// </remarks>
+public sealed class LiveFrameSource : IFrameSource
+{
+    private readonly IFrameSource _inner;
+    private readonly int _stride;
+    private readonly int _queueLength;
+    private readonly Queue<VideoFrame> _queue = new();
+    private readonly object _lock = new();
+    private Thread? _thread;
+    private volatile bool _stopping;
+    private bool _finished;
+    private Exception? _error;
+    private long _received, _taken, _dropped;
+
+    /// <param name="inner">The camera. This source owns it and disposes it.</param>
+    /// <param name="stride">Take every Nth frame of <paramref name="inner"/>, by its index.</param>
+    /// <param name="queueLength">Frames waiting for the analysis at most; beyond that the oldest is dropped.</param>
+    public LiveFrameSource(IFrameSource inner, int stride, int queueLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(stride, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(queueLength, 1);
+        _inner = inner;
+        _stride = stride;
+        _queueLength = queueLength;
+    }
+
+    /// <summary>The camera's rate, not divided by the stride; the analysis divides it.</summary>
+    public double Fps => _inner.Fps;
+    public int Width => _inner.Width;
+    public int Height => _inner.Height;
+    public long? FrameCount => null;
+
+    /// <summary>Frames the camera gave.</summary>
+    public long Received => Interlocked.Read(ref _received);
+
+    /// <summary>Frames taken by the stride, queued for the analysis.</summary>
+    public long Taken => Interlocked.Read(ref _taken);
+
+    /// <summary>Taken frames dropped because the analysis was behind.</summary>
+    public long Dropped => Interlocked.Read(ref _dropped);
+
+    /// <summary>
+    /// Starts reading the camera and gives its frames until it ends, or until <see cref="Dispose"/>. An error
+    /// of the camera, e.g. unplugged, is thrown here once the frames before it are given. Only one reader.
+    /// </summary>
+    public IEnumerable<VideoFrame> ReadFrames()
+    {
+        lock (_lock)
+        {
+            if (_thread is not null) throw new InvalidOperationException("ReadFrames can be called only once");
+            _thread = new Thread(Capture) { IsBackground = true, Name = "LiveFrameSource" };
+            _thread.Start();
+        }
+        return Take();
+    }
+
+    private IEnumerable<VideoFrame> Take()
+    {
+        while (true)
+        {
+            VideoFrame frame;
+            lock (_lock)
+            {
+                while (_queue.Count == 0 && !_finished) Monitor.Wait(_lock);
+                if (_queue.Count == 0)
+                {
+                    if (_error is not null) ExceptionDispatchInfo.Throw(_error);
+                    yield break;
+                }
+                frame = _queue.Dequeue();
+            }
+            yield return frame;
+        }
+    }
+
+    /// <summary>The camera thread: reads every frame, keeps those of the stride, drops the oldest when full.</summary>
+    private void Capture()
+    {
+        try
+        {
+            foreach (var frame in _inner.ReadFrames())
+            {
+                Interlocked.Increment(ref _received);
+                if (_stopping || frame.Index % _stride != 0)
+                {
+                    frame.Dispose();
+                    if (_stopping) break;
+                    continue;
+                }
+                lock (_lock)
+                {
+                    if (_queue.Count >= _queueLength)
+                    {
+                        _queue.Dequeue().Dispose();
+                        Interlocked.Increment(ref _dropped);
+                    }
+                    _queue.Enqueue(frame);
+                    Interlocked.Increment(ref _taken);
+                    Monitor.Pulse(_lock);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            _error = e;
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                _finished = true;
+                Monitor.PulseAll(_lock);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stops the camera thread, ends a waiting <see cref="ReadFrames"/> and gives back the queued frames.
+    /// Waits for the camera's next frame, or for its read to fail, before disposing it.
+    /// </summary>
+    public void Dispose()
+    {
+        _stopping = true;
+        _thread?.Join();
+        lock (_lock)
+        {
+            _finished = true;
+            while (_queue.Count > 0) _queue.Dequeue().Dispose();
+            Monitor.PulseAll(_lock);
+        }
+        _inner.Dispose();
+    }
+}

@@ -1,0 +1,142 @@
+using OpenCvSharp;
+using PitchWise.Foosball.Vision.Frames;
+
+namespace PitchWise.Foosball.Tests;
+
+public sealed class LiveFrameSourceTests
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    [Fact]
+    public void TakesEveryNthFrameWithItsIndexAndTime()
+    {
+        var camera = new FakeCamera(count: 20);
+        using var live = new LiveFrameSource(camera, stride: 4, queueLength: 100);
+
+        var frames = live.ReadFrames().ToList();
+
+        Assert.Equal([0L, 4, 8, 12, 16], frames.Select(f => f.Index));
+        Assert.Equal(frames.Select(f => TimeSpan.FromMilliseconds(f.Index * 8)), frames.Select(f => f.Timestamp));
+        Assert.Equal((20L, 5L, 0L), (live.Received, live.Taken, live.Dropped));
+        Assert.Equal(120, live.Fps);
+        Assert.Null(live.FrameCount);
+        frames.ForEach(f => f.Dispose());
+    }
+
+    [Fact]
+    public void ASlowReaderGetsTheNewestFramesAndTheOldestAreDropped()
+    {
+        var camera = new FakeCamera(count: 100);
+        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 3);
+        using var frames = live.ReadFrames().GetEnumerator();
+
+        // The first frame starts the camera; which one it is depends on the threads.
+        Assert.True(frames.MoveNext());
+        var read = new List<long> { frames.Current.Index };
+        frames.Current.Dispose();
+        Assert.True(SpinWait.SpinUntil(() => live.Taken == 100, Timeout));
+        while (frames.MoveNext())
+        {
+            read.Add(frames.Current.Index);
+            frames.Current.Dispose();
+        }
+
+        Assert.Equal([97L, 98, 99], read.TakeLast(3));
+        Assert.Equal(100 - read.Count, live.Dropped);
+        Assert.All(camera.Made, m => Assert.True(m.IsDisposed));
+    }
+
+    [Fact]
+    public void ACameraErrorComesAfterTheFramesBeforeIt()
+    {
+        var camera = new FakeCamera(count: 5, failure: new IOException("unplugged"));
+        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 100);
+        var indices = new List<long>();
+
+        var error = Assert.Throws<IOException>(() =>
+        {
+            foreach (var frame in live.ReadFrames())
+            {
+                indices.Add(frame.Index);
+                frame.Dispose();
+            }
+        });
+
+        Assert.Equal("unplugged", error.Message);
+        Assert.Equal([0L, 1, 2, 3, 4], indices);
+    }
+
+    [Fact]
+    public async Task DisposeEndsAWaitingReaderAndGivesBackEverything()
+    {
+        var camera = new FakeCamera(count: -1, interval: TimeSpan.FromMilliseconds(1));
+        var live = new LiveFrameSource(camera, stride: 2, queueLength: 2);
+        var read = 0;
+        var reader = Task.Run(() =>
+        {
+            foreach (var frame in live.ReadFrames())
+            {
+                read++;
+                frame.Dispose();
+                Thread.Sleep(5); // slower than the camera, so frames wait and get dropped
+            }
+        });
+        Assert.True(SpinWait.SpinUntil(() => read >= 5, Timeout));
+
+        live.Dispose();
+
+        await reader.WaitAsync(Timeout);
+        Assert.True(camera.Disposed);
+        Assert.True(live.Dropped > 0);
+        Assert.All(camera.Made, m => Assert.True(m.IsDisposed));
+    }
+
+    [Fact]
+    public void ReadsOnlyOnce()
+    {
+        using var live = new LiveFrameSource(new FakeCamera(count: 1), stride: 1, queueLength: 1);
+        live.ReadFrames().ToList().ForEach(f => f.Dispose());
+
+        Assert.Throws<InvalidOperationException>(() => live.ReadFrames());
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    public void RejectsAStrideOrQueueBelowOne(int stride, int queueLength)
+    {
+        using var camera = new FakeCamera(count: 1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LiveFrameSource(camera, stride, queueLength));
+    }
+
+    /// <summary>A 120 fps camera of tiny frames: <paramref name="count"/> frames (-1: no end), then <paramref name="failure"/> if set.</summary>
+    private sealed class FakeCamera(int count, TimeSpan interval = default, Exception? failure = null) : IFrameSource
+    {
+        private readonly List<Mat> _made = [];
+
+        public double Fps => 120;
+        public int Width => 2;
+        public int Height => 2;
+        public long? FrameCount => null;
+        public bool Disposed { get; private set; }
+
+        public IReadOnlyList<Mat> Made
+        {
+            get { lock (_made) return [.. _made]; }
+        }
+
+        public IEnumerable<VideoFrame> ReadFrames()
+        {
+            for (long i = 0; count < 0 || i < count; i++)
+            {
+                if (interval > TimeSpan.Zero) Thread.Sleep(interval);
+                var image = new Mat(2, 2, MatType.CV_8UC1);
+                lock (_made) _made.Add(image);
+                yield return new VideoFrame(i, TimeSpan.FromMilliseconds(i * 8), image);
+            }
+            if (failure is not null) throw failure;
+        }
+
+        public void Dispose() => Disposed = true;
+    }
+}
