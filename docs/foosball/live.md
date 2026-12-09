@@ -1,0 +1,79 @@
+# Analiza na żywo: ile klatek na sekundę (krok 6.2a)
+
+Kamera daje 120 fps (MJPEG 1280 × 720, [`camera.md`](camera.md)). Tutaj sprawdzamy, ile z tego analiza przetworzy
+na żywo, co się dzieje przy przeciążeniu i jak liczba klatek wpływa na strzały i gole. Sprzęt: laptop z
+GTX 1660 Ti Max-Q, ONNX Runtime 1.24 CUDA EP, model `foosball-yolo11n-v4-736.onnx` (FP32).
+
+## Wynik i decyzja
+
+- **Przetwarzamy co drugą klatkę kamery (stride 2), czyli 60 fps.** Na tym laptopie sieć ma 13–15 ms na klatkę,
+  więc całość nie przekracza ok. 62 fps. Przy stride 2 nic nie ginie, a opóźnienie od złapania klatki do detekcji
+  wynosi ok. 21 ms (p99 53 ms).
+- 120 fps wymaga sieci poniżej ok. 7 ms, czyli mocniejszej karty. Przy 120 fps reguły działają prawie tak samo
+  jak przy 240, więc na docelowym sprzęcie warto wrócić do stride 1.
+- FP16 nie pomaga: na tej karcie (bez rdzeni tensorowych) sieć jest dwa razy wolniejsza ([`eval.md`](eval.md),
+  krok 3.11d). Do sprawdzenia dopiero na innym sprzęcie.
+- Dla 6.2b: przy przeciążeniu klatki czekające w kolejkach nie dają nic poza opóźnieniem. Kolejka `LiveFrameSource`
+  razem z kolejką w `FoosballAnalysis.Run` (2 klatki) powinna trzymać najwyżej 1–2 klatki.
+
+## Liczba klatek a reguły (analiza offline)
+
+Filmy 4 i 5 (1920 × 1080, 240 fps), `foosball analyze` ze `--stride` 1, 2, 4 i 6, porównanie z ręcznymi listami
+(`compare_shots.py`):
+
+| stride | fps | Wynik |
+|---|---|---|
+| 1 | 240 | odniesienie |
+| 2 | 120 | prawie bez zmian: +1 fałszywy strzał (film 5, 4.4) |
+| 4 | 60 | autor gola zgodny tylko 2 z 4 na filmie 4, ginie jeden słaby strzał |
+| 6 | 40 | gole jak niżej |
+
+- Gole: 6 z 6 bez fałszywych przy każdym fps.
+- Przy rzadszych klatkach rosną km/h (np. 3,8 → 5,4), bo wygładzanie prędkości (`BallSpeedMeter`) jest
+  strojone pod 240 fps. Przy stałym stride 2 trzeba je przestroić albo zaznaczyć, że km/h nie są porównywalne
+  z analizami 240 fps.
+- Offline cała analiza 1080p robi ok. 60 klatek/s (16 ms na klatkę, prawie wszystko to sieć).
+
+## Udawana kamera
+
+Kamery nie ma przy stole (brak długiego kabla), więc zastąpiło ją nagranie:
+
+- film 5 przekonwertowany ffmpeg do MJPEG 1280 × 720, co druga klatka (120 fps), z oryginalnymi czasami klatek;
+- kalibracja przeskalowana ×2/3;
+- narzędzie (file-based app w scratchpadzie) podaje klatki do `FoosballAnalysis.Run` przez `IFrameSource` w tempie
+  nagrania: klatka jest dostępna dopiero w chwili swojego PTS. Bierze co stride-tą klatkę, a kolejka o długości
+  `queueLength` wyrzuca najstarszą, gdy analiza nie nadąża;
+- opóźnienie to czas od zaplanowanego złapania klatki do końca detekcji. Śledzenie dokłada do tego ok. 0,1–0,3 ms.
+
+Pomiar wypada raczej pesymistycznie: plik ma ok. 58 Mb/s, a kamera ok. 17 Mb/s. Wątek udawanej kamery dekoduje
+też każdą klatkę, a z V4L2 dekodowana jest tylko klatka pobrana.
+
+### Wyniki
+
+Cały film 5 (130 s, 15 601 klatek kamery):
+
+| stride | kolejka | Przetworzone | Zgubione | Opóźnienie p50 / p99 / maks. | Strzały trafione / fałszywe | Gole, autor zgodny |
+|---|---|---|---|---|---|---|
+| 1 (120 fps) | 4 | 63,5 fps | 47% | 94 / 125 / 186 ms | 5 z 7 / 4 | 2 z 2, 1 z 2 |
+| 1 (120 fps) | 1 | 62,2 fps | 48% | 71 / 148 / 181 ms | 5 z 7 / 2 | 2 z 2, 1 z 2 |
+| 2 (60 fps) | 4 | 59,9 fps | 0 | 21 / 53 / 85 ms | 5 z 7 / 2 | 2 z 2, 1 z 2 |
+| 3 (40 fps) | 4 | 39,9 fps | 0 | 20 / 23 / 49 ms | 6 z 7 / 5 | 2 z 2, 1 z 2 |
+
+Czas na klatkę: sieć 13–15 ms, letterbox 6 ms przy 720p (9 ms przy przeciążeniu), śledzenie 0,1–0,3 ms.
+Letterbox działa w wątku czytającym równolegle z siecią, więc o tempie decyduje sieć.
+
+- **Przeciążenie (stride 1) przebiega łagodnie.** Analiza bierze, co zdąży, zwykle co drugą klatkę (przerwa
+  2 klatki: 7 052 razy, 3 klatki: 137 razy, najdłuższa 4 klatki). Wynik jest taki sam jak przy stride 2,
+  ale kolejki są stale pełne, więc opóźnienie rośnie do ok. 90 ms. Kolejka 1 zamiast 4 obniża medianę tylko do
+  71 ms, bo w `Run` czekają jeszcze 2 klatki.
+- **Stride 2** mieści się na styk: zapas ok. 2 ms na klatkę, w żadnej sekundzie mniej niż 59 klatek.
+- **Autor gola na 119,0 (film 5)** jest „nieznany” we wszystkich przebiegach na żywo, ale też offline na tym
+  samym pliku 720p przy pełnych 120 fps. Na 1080p przy 120 fps autor się zgadza (atak, 3,8 km/h). Tor piłki w
+  obu wersjach różni się o tysięczne części. Strzał leży na samym progu reguły (`minKmh` 3,0, `minGainKmh` 2,0),
+  więc drobna różnica w wygładzonej prędkości go wycina. To nie skutek gubienia klatek, tylko słaby strzał na
+  granicy progów. Detekcję na 720p z prawdziwej kamery sprawdzimy w 6.2f.
+
+## Do powtórzenia z kamerą
+
+- fps i opóźnienie na prawdziwej kamerze nad oświetlonym stołem (6.2f);
+- opóźnienie od światła do wyniku: tutaj liczone od znacznika klatki, bez czasu ekspozycji i przesyłu z kamery.

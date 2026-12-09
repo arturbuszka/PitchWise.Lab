@@ -305,6 +305,14 @@ Do tego czasu dane zbieramy na stole testowym.
   - Cel: działający system bez UI.
   - Zakres: usługa łącząca kamerę, detekcję, Engine i sprzęt. Gol z IR scalany z obrazem.
   - Gotowe, gdy: mecz na żywo daje poprawny `result.json`, opóźnienie zmierzone.
+  - [x] 6.2a Pomiar fps przetwarzania (`live.md`). Na udawanej kamerze (film 5 w 720p, 120 fps) analiza robi
+    najwyżej ok. 62 fps, bo sieć zajmuje 13–15 ms. Decyzja: stride 2 (60 fps), 0 zgubionych klatek, opóźnienie
+    p50 21 ms. Przy stride 1 ginie 47% klatek, a opóźnienie rośnie do ok. 90 ms. FP16 pominięte (3.11d).
+  - [ ] 6.2b `LiveFrameSource`: własny wątek na kamerze, stride, kolejka wyrzucająca najstarsze, czas złapania.
+  - [ ] 6.2c `FoosballMatch`: przyrostowe reguły, wspólne dla offline i na żywo; `Run` z `onObservation`.
+  - [ ] 6.2d Projekt `PitchWise.Foosball.Host` i `configs/foosball/live.json`.
+  - [ ] 6.2e Nagranie meczu (`match.avi`) i zgodność czasu z nagraniem.
+  - [ ] 6.2f Mecz na żywo na kamerze: lista, porównanie z offline, opóźnienie.
 - [ ] **6.3 Tablica wyników na TV**
   - Cel: wrażenia dla gości.
   - Zakres: SignalR + prosta strona: wynik, ostatni strzał (km/h), ranking wieczoru.
