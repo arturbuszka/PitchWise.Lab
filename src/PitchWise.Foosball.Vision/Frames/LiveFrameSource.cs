@@ -11,6 +11,7 @@ namespace PitchWise.Foosball.Vision.Frames;
 /// Frames keep the index and time the camera gave them, so with every <paramref name="stride"/>-th frame
 /// taken here, <c>FoosballAnalysis.Run</c> called with the same stride lets all of them through and writes
 /// the camera's fps and the stride, as for a recording. Dropped frames leave a gap in the indices.
+/// A frame without <see cref="VideoFrame.CapturedAt"/> gets the time it arrived here.
 /// </remarks>
 public sealed class LiveFrameSource : IFrameSource
 {
@@ -91,8 +92,9 @@ public sealed class LiveFrameSource : IFrameSource
     {
         try
         {
-            foreach (var frame in _inner.ReadFrames())
+            foreach (var given in _inner.ReadFrames())
             {
+                var frame = given.CapturedAt is null ? given with { CapturedAt = VideoFrame.MonotonicNow } : given;
                 Interlocked.Increment(ref _received);
                 if (_stopping || frame.Index % _stride != 0)
                 {

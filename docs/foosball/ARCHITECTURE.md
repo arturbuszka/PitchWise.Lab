@@ -308,7 +308,10 @@ Do tego czasu dane zbieramy na stole testowym.
   - [x] 6.2a Pomiar fps przetwarzania (`live.md`). Na udawanej kamerze (film 5 w 720p, 120 fps) analiza robi
     najwyżej ok. 62 fps, bo sieć zajmuje 13–15 ms. Decyzja: stride 2 (60 fps), 0 zgubionych klatek, opóźnienie
     p50 21 ms. Przy stride 1 ginie 47% klatek, a opóźnienie rośnie do ok. 90 ms. FP16 pominięte (3.11d).
-  - [ ] 6.2b `LiveFrameSource`: własny wątek na kamerze, stride, kolejka wyrzucająca najstarsze, czas złapania.
+  - [x] 6.2b `LiveFrameSource`: własny wątek na kamerze, stride, kolejka wyrzucająca najstarsze, czas złapania
+    (`VideoFrame.CapturedAt`, zegar monotoniczny jak w V4L2), `Run` z `readAhead`. Na udawanej kamerze przy
+    stride 2: 60 fps, 0 zgubionych, opóźnienie p50 23 ms. Przy stride 1, kolejce 1 i `readAhead` 1: p50 54 ms
+    (`live.md`).
   - [ ] 6.2c `FoosballMatch`: przyrostowe reguły, wspólne dla offline i na żywo; `Run` z `onObservation`.
   - [ ] 6.2d Projekt `PitchWise.Foosball.Host` i `configs/foosball/live.json`.
   - [ ] 6.2e Nagranie meczu (`match.avi`) i zgodność czasu z nagraniem.

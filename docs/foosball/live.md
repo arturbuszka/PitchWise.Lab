@@ -13,8 +13,8 @@ GTX 1660 Ti Max-Q, ONNX Runtime 1.24 CUDA EP, model `foosball-yolo11n-v4-736.onn
   jak przy 240, więc na docelowym sprzęcie warto wrócić do stride 1.
 - FP16 nie pomaga: na tej karcie (bez rdzeni tensorowych) sieć jest dwa razy wolniejsza ([`eval.md`](eval.md),
   krok 3.11d). Do sprawdzenia dopiero na innym sprzęcie.
-- Dla 6.2b: przy przeciążeniu klatki czekające w kolejkach nie dają nic poza opóźnieniem. Kolejka `LiveFrameSource`
-  razem z kolejką w `FoosballAnalysis.Run` (2 klatki) powinna trzymać najwyżej 1–2 klatki.
+- Na żywo: `LiveFrameSource` z kolejką 1 i `Run` z `readAhead` 1 (krok 6.2b, niżej). Przy przeciążeniu
+  klatki czekające w kolejkach nie dają nic poza opóźnieniem.
 
 ## Liczba klatek a reguły (analiza offline)
 
@@ -72,6 +72,31 @@ Letterbox działa w wątku czytającym równolegle z siecią, więc o tempie dec
   obu wersjach różni się o tysięczne części. Strzał leży na samym progu reguły (`minKmh` 3,0, `minGainKmh` 2,0),
   więc drobna różnica w wygładzonej prędkości go wycina. To nie skutek gubienia klatek, tylko słaby strzał na
   granicy progów. Detekcję na 720p z prawdziwej kamery sprawdzimy w 6.2f.
+
+## `LiveFrameSource` (krok 6.2b)
+
+Udawana kamera z 6.2b podaje każdą klatkę do `LiveFrameSource` (stride i kolejka są tam, nie w narzędziu), z
+czasem złapania na zegarze monotonicznym, jak sterownik V4L2. Wątek kamery dekoduje każdą klatkę, tak jak
+`CameraFrameSource`, więc dekodowanie musi się zmieścić w 8,3 ms:
+
+- dekodowanie przez ffmpeg (`VideoCapture` z pliku) to 6,3 ms na klatkę. Razem z obciążeniem procesora przez
+  letterbox wątek nie nadążał i spóźniał się o sekundy;
+- surowy JPEG i `imdecode`, czyli ścieżka backendu V4L2 dla MJPEG: 2,9 ms bez obciążenia, 3,4–4,2 ms w trakcie
+  analizy (plik 58 KiB na klatkę). Wątek nie spóźnia się więcej niż o 18 ms. Na kamerze trzeba to sprawdzić (6.2f).
+
+Cały film 5 przez `imdecode`:
+
+| stride | kolejka | `readAhead` | Przetworzone | Zgubione | Opóźnienie p50 / p99 / maks. |
+|---|---|---|---|---|---|
+| 1 | 1 | 2 | 63,4 fps | 47% | 71 / 82 / 97 ms |
+| 1 | 1 | 1 | 64,0 fps | 47% | 54 / 60 / 81 ms |
+| 2 | 1 | 1 | 59,9 fps | 0 | 23 / 28 / 68 ms |
+| 2 | 4 | 2 | 59,9 fps | 0 | 23 / 27 / 67 ms |
+
+- `readAhead` 1 skraca opóźnienie przy przeciążeniu o ok. 17 ms i nie zmniejsza liczby przetworzonych klatek.
+  Bez przeciążenia (stride 2) długość kolejek nie ma znaczenia, bo kolejki są puste.
+- Strzały i gole we wszystkich czterech przebiegach jak przy stride 2 w 6.2a (5 z 7 i 2 fałszywe, gole 2 z 2,
+  autor 1 z 2).
 
 ## Do powtórzenia z kamerą
 

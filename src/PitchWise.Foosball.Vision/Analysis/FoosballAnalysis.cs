@@ -122,11 +122,16 @@ public static class FoosballAnalysis
     /// one pipeline. The caller keeps ownership of <paramref name="source"/>. A source without an end runs
     /// until <paramref name="maxFrames"/> or <paramref name="cancellation"/> stops it.
     /// </summary>
+    /// <param name="readAhead">
+    /// Frames decoded and prepared ahead of the network. Two keep the GPU busy on a recording; live, each one
+    /// waiting when the analysis is behind only adds a frame's delay (<c>docs/foosball/live.md</c>), so 1.
+    /// </param>
     public static AnalysisSummary Run(IFrameSource source, string? renderPath, string? worldStatePath, AnalysisConfigs configs,
         IFoosballDetector detector, int stride = 1, int maxFrames = 0, Action<Mat, AnalysisProgress>? onFrame = null,
-        CancellationToken cancellation = default, TimeSpan frameInterval = default)
+        CancellationToken cancellation = default, TimeSpan frameInterval = default, int readAhead = 2)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(stride, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(readAhead, 1);
         var table = TableModel.Load(configs.Table);
         var options = TrackerOptions.Load(configs.Tracker);
         var calibration = TableCalibration.Load(configs.Calibration, new Size(source.Width, source.Height), table);
@@ -152,11 +157,11 @@ public static class FoosballAnalysis
         var clock = Stopwatch.StartNew();
         TimeSpan? lastShown = null;
 
-        // Decoding and letterboxing on their own thread, a few frames ahead, so the GPU is not left
+        // Decoding and letterboxing on their own thread, readAhead frames ahead, so the GPU is not left
         // waiting for the CPU. The small bound keeps memory flat; the reader also stops on its own after
         // maxFrames, since nothing would take more.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        using var queue = new BlockingCollection<(VideoFrame Frame, DetectorInput? Input)>(boundedCapacity: 2);
+        using var queue = new BlockingCollection<(VideoFrame Frame, DetectorInput? Input)>(boundedCapacity: readAhead);
         var reader = Task.Factory.StartNew(
             () => ReadAhead(source, detector, stride, maxFrames, queue, decodeTime, stop.Token),
             stop.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);

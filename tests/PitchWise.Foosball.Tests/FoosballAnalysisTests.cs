@@ -98,6 +98,28 @@ public sealed class FoosballAnalysisTests : IDisposable
     }
 
     [Fact]
+    public void ALiveSourceOneFrameAheadGivesTheSameWorldStateAsTheRecording()
+    {
+        var folder = AnalysisFolder.ForVideo(_video);
+        FoosballAnalysis.RunToFolder(_video, folder, _configs, new MovingBall(), stride: 2, writeRender: false);
+        var worldState = Path.Combine(_dir, "live.jsonl");
+
+        // A queue for every frame, so none is dropped however the threads run.
+        using (var source = new LiveFrameSource(new VideoFileFrameSource(_video), stride: 2, queueLength: Frames))
+            FoosballAnalysis.Run(source, null, worldState, _configs, new MovingBall(), stride: 2, readAhead: 1);
+
+        Assert.Equal(File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile)), File.ReadAllLines(worldState));
+    }
+
+    [Fact]
+    public void RejectsReadingAheadLessThanOneFrame()
+    {
+        using var source = new VideoFileFrameSource(_video);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            FoosballAnalysis.Run(source, null, null, _configs, new MovingBall(), readAhead: 0));
+    }
+
+    [Fact]
     public void MaxFramesBoundsTheProgressOfAnEndlessSource()
     {
         var progress = new List<AnalysisProgress>();

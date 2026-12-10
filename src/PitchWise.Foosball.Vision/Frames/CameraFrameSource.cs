@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using OpenCvSharp;
 
 namespace PitchWise.Foosball.Vision.Frames;
@@ -62,12 +61,12 @@ public sealed class CameraFrameSource : IFrameSource
     /// <summary>
     /// Frames until disposed. The timestamp is when the driver captured the frame, from the first frame on,
     /// so a frame the reader picks up late keeps its true time and frames the driver dropped leave a gap.
+    /// <see cref="VideoFrame.CapturedAt"/> is the same driver time, unshifted, on the monotonic clock.
     /// </summary>
     /// <exception cref="IOException">The camera stopped giving frames (OpenCV gives up after about 10 s), e.g. unplugged.</exception>
     public IEnumerable<VideoFrame> ReadFrames()
     {
         double? origin = null;
-        var clock = Stopwatch.StartNew();
         for (long index = 0; ; index++)
         {
             var image = new Mat();
@@ -76,11 +75,12 @@ public sealed class CameraFrameSource : IFrameSource
                 image.Dispose();
                 throw new IOException($"Camera {Device} stopped giving frames after {index}");
             }
-            // Driver time in ms on the monotonic clock; a driver without timestamps gives 0, then the read time stands in.
+            // Driver time in ms on CLOCK_MONOTONIC; a driver without timestamps gives 0, then the read time stands in.
             var driver = _capture.Get(VideoCaptureProperties.PosMsec);
-            var now = driver > 0 ? driver : clock.Elapsed.TotalMilliseconds;
+            var now = driver > 0 ? driver : VideoFrame.MonotonicNow.TotalMilliseconds;
             origin ??= now;
-            yield return new VideoFrame(index, TimeSpan.FromMilliseconds(now - origin.Value), image);
+            yield return new VideoFrame(index, TimeSpan.FromMilliseconds(now - origin.Value), image,
+                TimeSpan.FromMilliseconds(now));
         }
     }
 

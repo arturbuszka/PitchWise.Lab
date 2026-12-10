@@ -24,6 +24,22 @@ public sealed class LiveFrameSourceTests
     }
 
     [Fact]
+    public void KeepsTheCameraCaptureTimeAndStampsArrivalWhenThereIsNone()
+    {
+        using var stamped = new LiveFrameSource(new FakeCamera(count: 3, capturedAt: i => TimeSpan.FromSeconds(100 + i)), 1, 10);
+        using var unstamped = new LiveFrameSource(new FakeCamera(count: 3), 1, 10);
+
+        var fromCamera = stamped.ReadFrames().ToList();
+        var before = VideoFrame.MonotonicNow;
+        var arrived = unstamped.ReadFrames().ToList();
+        var after = VideoFrame.MonotonicNow;
+
+        Assert.Equal([100.0, 101, 102], fromCamera.Select(f => f.CapturedAt!.Value.TotalSeconds));
+        Assert.All(arrived, f => Assert.InRange(f.CapturedAt!.Value, before, after));
+        fromCamera.Concat(arrived).ToList().ForEach(f => f.Dispose());
+    }
+
+    [Fact]
     public void ASlowReaderGetsTheNewestFramesAndTheOldestAreDropped()
     {
         var camera = new FakeCamera(count: 100);
@@ -109,8 +125,12 @@ public sealed class LiveFrameSourceTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new LiveFrameSource(camera, stride, queueLength));
     }
 
-    /// <summary>A 120 fps camera of tiny frames: <paramref name="count"/> frames (-1: no end), then <paramref name="failure"/> if set.</summary>
-    private sealed class FakeCamera(int count, TimeSpan interval = default, Exception? failure = null) : IFrameSource
+    /// <summary>
+    /// A 120 fps camera of tiny frames: <paramref name="count"/> frames (-1: no end), then <paramref name="failure"/> if set.
+    /// Frames carry the capture time <paramref name="capturedAt"/> gives for their index, none without it.
+    /// </summary>
+    private sealed class FakeCamera(int count, TimeSpan interval = default, Exception? failure = null,
+        Func<long, TimeSpan>? capturedAt = null) : IFrameSource
     {
         private readonly List<Mat> _made = [];
 
@@ -132,7 +152,7 @@ public sealed class LiveFrameSourceTests
                 if (interval > TimeSpan.Zero) Thread.Sleep(interval);
                 var image = new Mat(2, 2, MatType.CV_8UC1);
                 lock (_made) _made.Add(image);
-                yield return new VideoFrame(i, TimeSpan.FromMilliseconds(i * 8), image);
+                yield return new VideoFrame(i, TimeSpan.FromMilliseconds(i * 8), image, capturedAt?.Invoke(i));
             }
             if (failure is not null) throw failure;
         }
