@@ -293,11 +293,11 @@ def size_text(v):
     return f"L = {v:g}" if isinstance(v, (int, float)) else v
 
 
-def parts_table(fig, syms, rect=(0.03, 0.015, 0.94, 0.215), fontsize=8):
+def parts_table(fig, syms, rect=(0.03, 0.015, 0.94, 0.215), fontsize=8, parts=PARTS):
     """Parts list for the symbols drawn on a sheet."""
     tax = fig.add_axes(rect)
     tax.axis("off")
-    rows = [[sym, PARTS[sym][1], PARTS[sym][2], size_text(PARTS[sym][3]), str(PARTS[sym][4]), PARTS[sym][5]]
+    rows = [[sym, parts[sym][1], parts[sym][2], size_text(parts[sym][3]), str(parts[sym][4]), parts[sym][5]]
             for sym in syms]
     t = tax.table(cellText=rows, colLabels=["poz.", "nazwa", "profil / materiał", "wymiar [mm]", "szt.", "uwagi"],
                   colWidths=[0.04, 0.22, 0.14, 0.09, 0.04, 0.47], bbox=[0, 0, 1, 1])
