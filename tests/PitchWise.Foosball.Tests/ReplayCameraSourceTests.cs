@@ -29,6 +29,22 @@ public sealed class ReplayCameraSourceTests : IDisposable
     }
 
     [Fact]
+    public void FramesCarryTheirOwnJpeg()
+    {
+        using var replay = new ReplayCameraSource(Record(FourCC.MJPG));
+        var frames = replay.ReadFrames().ToList(); // all at once: one shared buffer would hold the last picture
+
+        Assert.All(frames, f =>
+        {
+            using var decoded = Cv2.ImDecode(f.Jpeg!, ImreadModes.Color);
+            Assert.Equal(0, Cv2.Norm(decoded, f.Image));
+        });
+        Assert.Equal(Frames, frames.Select(f => f.Image.Mean().Val0).Distinct().Count());
+        frames.ForEach(f => f.Dispose());
+        Assert.All(frames, f => Assert.True(f.Jpeg!.IsDisposed));
+    }
+
+    [Fact]
     public void AFrameComesNoEarlierThanItsCaptureTime()
     {
         using var replay = new ReplayCameraSource(Record(FourCC.MJPG));

@@ -7,6 +7,7 @@ public sealed class CameraFrameSource : IFrameSource
 {
     private readonly VideoCapture _capture;
     private readonly List<string> _mismatches = [];
+    private readonly bool _jpeg;
 
     /// <exception cref="IOException">The camera is not connected or cannot be opened.</exception>
     public CameraFrameSource(CameraOptions options)
@@ -41,6 +42,10 @@ public sealed class CameraFrameSource : IFrameSource
             Request(VideoCaptureProperties.Focus, focus, "focus");
         }
 
+        // The raw JPEG instead of OpenCV's picture: it is decoded here, the same way, and kept for the recording.
+        _jpeg = options.FourCC == "MJPG";
+        if (_jpeg) Request(VideoCaptureProperties.ConvertRgb, 0, "raw JPEG");
+
         Fps = _capture.Fps;
         Width = _capture.FrameWidth;
         Height = _capture.FrameHeight;
@@ -62,6 +67,7 @@ public sealed class CameraFrameSource : IFrameSource
     /// Frames until disposed. The timestamp is when the driver captured the frame, from the first frame on,
     /// so a frame the reader picks up late keeps its true time and frames the driver dropped leave a gap.
     /// <see cref="VideoFrame.CapturedAt"/> is the same driver time, unshifted, on the monotonic clock.
+    /// In MJPG, frames carry <see cref="VideoFrame.Jpeg"/>.
     /// </summary>
     /// <exception cref="IOException">The camera stopped giving frames (OpenCV gives up after about 10 s), e.g. unplugged.</exception>
     public IEnumerable<VideoFrame> ReadFrames()
@@ -69,18 +75,25 @@ public sealed class CameraFrameSource : IFrameSource
         double? origin = null;
         for (long index = 0; ; index++)
         {
-            var image = new Mat();
-            if (!_capture.Read(image) || image.Empty())
+            var read = new Mat();
+            if (!_capture.Read(read) || read.Empty())
             {
-                image.Dispose();
+                read.Dispose();
                 throw new IOException($"Camera {Device} stopped giving frames after {index}");
             }
             // Driver time in ms on CLOCK_MONOTONIC; a driver without timestamps gives 0, then the read time stands in.
             var driver = _capture.Get(VideoCaptureProperties.PosMsec);
             var now = driver > 0 ? driver : VideoFrame.MonotonicNow.TotalMilliseconds;
             origin ??= now;
+            var image = _jpeg ? Cv2.ImDecode(read, ImreadModes.Color) : read;
+            if (image.Empty())
+            {
+                image.Dispose();
+                read.Dispose();
+                throw new IOException($"Camera {Device}: frame {index} is not a readable JPEG");
+            }
             yield return new VideoFrame(index, TimeSpan.FromMilliseconds(now - origin.Value), image,
-                TimeSpan.FromMilliseconds(now));
+                TimeSpan.FromMilliseconds(now), _jpeg ? read : null);
         }
     }
 

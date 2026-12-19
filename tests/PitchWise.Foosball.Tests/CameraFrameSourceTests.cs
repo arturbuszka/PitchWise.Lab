@@ -86,6 +86,7 @@ public sealed class CameraFrameSourceTests
             {
                 Assert.Equal((options.Width, options.Height), (frame.Image.Width, frame.Image.Height));
                 Assert.Equal(times.Count, frame.Index);
+                Assert.Equal((0xFF, 0xD8), (frame.Jpeg!.At<byte>(0, 0), frame.Jpeg.At<byte>(0, 1))); // a JPEG's first bytes
                 times.Add(frame.Timestamp);
             }
 

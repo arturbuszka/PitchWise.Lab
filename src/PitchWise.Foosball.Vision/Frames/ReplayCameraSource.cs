@@ -51,9 +51,14 @@ public sealed class ReplayCameraSource : IFrameSource
     public IEnumerable<VideoFrame> ReadFrames()
     {
         TimeSpan? start = null;
-        using var packet = new Mat();
-        for (long index = 0; _capture.Read(packet) && !packet.Empty(); index++)
+        for (long index = 0; ; index++)
         {
+            var packet = new Mat(); // the frame's own, it keeps the JPEG
+            if (!_capture.Read(packet) || packet.Empty())
+            {
+                packet.Dispose();
+                yield break;
+            }
             var timestamp = TimeSpan.FromMilliseconds(_capture.Get(VideoCaptureProperties.PosMsec));
             start ??= VideoFrame.MonotonicNow - timestamp;
             var capturedAt = start.Value + timestamp;
@@ -65,9 +70,10 @@ public sealed class ReplayCameraSource : IFrameSource
             if (image.Empty())
             {
                 image.Dispose();
+                packet.Dispose();
                 throw new InvalidDataException($"Frame {index} of the recording is not a readable JPEG");
             }
-            yield return new VideoFrame(index, timestamp, image, capturedAt);
+            yield return new VideoFrame(index, timestamp, image, capturedAt, packet);
         }
     }
 
