@@ -43,7 +43,7 @@ public sealed record AnalysisSummary(
 /// <param name="Decode">Reading frames from the video, including those skipped by the stride.</param>
 /// <param name="WaitForFrame">Main loop waiting for the reading thread.</param>
 /// <param name="Detect">The whole detector call; <paramref name="Detector"/> splits it when the detector measures itself.</param>
-/// <param name="Tracking">Ball and rod tracking and the <c>world_state.jsonl</c> line.</param>
+/// <param name="Tracking">Ball and rod tracking, the <c>world_state.jsonl</c> line and the caller's <c>onObservation</c>.</param>
 /// <param name="Overlay">Drawing the overlay, only on frames that are shown or rendered.</param>
 /// <param name="Render">Encoding <c>render.mp4</c>.</param>
 /// <param name="LiveView">The caller's <c>onFrame</c>, e.g. the App copying the frame for display.</param>
@@ -126,9 +126,14 @@ public static class FoosballAnalysis
     /// Frames decoded and prepared ahead of the network. Two keep the GPU busy on a recording; live, each one
     /// waiting when the analysis is behind only adds a frame's delay (<c>docs/foosball/live.md</c>), so 1.
     /// </param>
+    /// <param name="onObservation">
+    /// Gets every analysed frame as the engine's input, to count a match while it runs (<see cref="FoosballMatch"/>),
+    /// with the frame's <see cref="VideoFrame.CapturedAt"/>, to measure the delay. Called on the analysis thread.
+    /// </param>
     public static AnalysisSummary Run(IFrameSource source, string? renderPath, string? worldStatePath, AnalysisConfigs configs,
         IFoosballDetector detector, int stride = 1, int maxFrames = 0, Action<Mat, AnalysisProgress>? onFrame = null,
-        CancellationToken cancellation = default, TimeSpan frameInterval = default, int readAhead = 2)
+        CancellationToken cancellation = default, TimeSpan frameInterval = default, int readAhead = 2,
+        Action<FrameObservation, TimeSpan?>? onObservation = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(stride, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(readAhead, 1);
@@ -193,7 +198,12 @@ public static class FoosballAnalysis
                     var rods = rodTracker.Step(detections, frame.Timestamp);
                     for (var i = 0; i < rods.Count; i++)
                         if (rods[i].Measured) rodMeasured[i]++;
-                    dump?.Append(ObservationBuilder.Build(frame.Index, frame.Timestamp, ball, rods));
+                    if (dump is not null || onObservation is not null)
+                    {
+                        var observation = ObservationBuilder.Build(frame.Index, frame.Timestamp, ball, rods);
+                        dump?.Append(observation);
+                        onObservation?.Invoke(observation, frame.CapturedAt);
+                    }
                     ballOverlay.Record(ball, frame.Timestamp);
                     trackTime.Stop();
 

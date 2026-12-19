@@ -112,6 +112,40 @@ public sealed class FoosballAnalysisTests : IDisposable
     }
 
     [Fact]
+    public void EveryAnalysedFrameIsGivenAsAnObservationWithItsCaptureTime()
+    {
+        var worldState = Path.Combine(_dir, "observed.jsonl");
+        var observed = new List<(FrameObservation Observation, TimeSpan? CapturedAt)>();
+
+        using (var source = new LiveFrameSource(new VideoFileFrameSource(_video), stride: 2, queueLength: Frames))
+            FoosballAnalysis.Run(source, null, worldState, _configs, new MovingBall(), stride: 2, readAhead: 1,
+                onObservation: (observation, capturedAt) => observed.Add((observation, capturedAt)));
+
+        var written = WorldStateReplay.ReadObservations(worldState).ToList();
+        Assert.Equal(Frames / 2, observed.Count);
+        Assert.Equal(written.Select(o => o.FrameIndex), observed.Select(o => o.Observation.FrameIndex));
+        Assert.All(written.Zip(observed), pair =>
+        {
+            Assert.Equal(pair.First.TimestampSeconds, pair.Second.Observation.TimestampSeconds, 6);
+            Assert.Equal(pair.First.Ball.X, pair.Second.Observation.Ball.X, 6);
+            Assert.Equal(pair.First.Players.Count, pair.Second.Observation.Players.Count);
+        });
+        Assert.All(observed, o => Assert.True(o.CapturedAt <= VideoFrame.MonotonicNow)); // false for null too
+    }
+
+    [Fact]
+    public void ARecordingsObservationsHaveNoCaptureTimeAndNeedNoWorldStateFile()
+    {
+        var captured = new List<TimeSpan?>();
+
+        using (var source = new VideoFileFrameSource(_video))
+            FoosballAnalysis.Run(source, null, null, _configs, new MovingBall(), onObservation: (_, at) => captured.Add(at));
+
+        Assert.Equal(Frames, captured.Count);
+        Assert.All(captured, at => Assert.Null(at));
+    }
+
+    [Fact]
     public void RejectsReadingAheadLessThanOneFrame()
     {
         using var source = new VideoFileFrameSource(_video);

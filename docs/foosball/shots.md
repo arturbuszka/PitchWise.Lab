@@ -111,6 +111,8 @@ Przy 9/12/15 piłka chwilami znika z detekcji, co pasuje do opisu „dużo wyże
   Docelowo klasa `hand` w YOLO (krok 2.4).
 - **Delikatny strzał, który zatrzyma się przed bramką** i dopiero potem do niej wtoczy, wychodzi jako Blocked albo
   Wide.
+- **Nagranie z kamery (2026-12-19), prawdopodobnie pominięte strzały:** 93,4 s i 97,5 s (pomoc L), może też 95,0 s
+  (bramkarz R). Przyczyna nieznana, odłożone.
 - **Pchnięcia i wybicia** z ostrym startem w stronę bramki rywala liczą się jako strzały (film 5: 50.9, 126.3).
 
 ## Jak powtórzyć

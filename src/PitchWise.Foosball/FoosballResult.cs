@@ -62,49 +62,32 @@ public sealed record FoosballResult(
     };
 
     /// <summary>
-    /// Replays <paramref name="worldStatePath"/> through a fresh engine with <paramref name="engine"/>.
+    /// Replays <paramref name="worldStatePath"/> through a fresh <see cref="FoosballMatch"/> with <paramref name="engine"/>.
     /// Replaying rather than collecting during the analysis means new thresholds need no new pass over the video.
     /// </summary>
     /// <param name="speed">The ball speed settings of the analysis (<c>tracker.json</c>), so shots read the overlay's km/h.</param>
     public static FoosballResult FromWorldState(string worldStatePath, EngineConfig engine, TableModel table,
         ShotOptions shot, GoalOptions goal, HeatmapOptions heatmap, BallSpeedOptions speed)
     {
-        var stats = new PossessionStats(table);
-        var shots = new ShotRule(shot, speed, table);
-        // After the shot rule, so a goal finds the shot that crossed the line on the same frame.
-        var goals = new GoalRule(goal, shots, table);
-        var map = new BallHeatmap(heatmap, table);
-        var replay = WorldStateReplay.Run(worldStatePath, [shots, goals], engine, state =>
-        {
-            stats.Add(state);
-            map.Add(state);
-        });
-        var header = replay.Header;
-        var frameSeconds = header.FrameStride / header.Fps;
-        // From the rule rather than the replay's events: RuleEngine may drop events within its own cooldown.
-        var list = shots.Shots.Select(s => new ShotEntry(s.StartSeconds, s.PeakSeconds, s.Kmh, s.Side,
-            table.Rods[s.RodIndex].Role, FigureIdentity.FigureOf(s.FigureId), s.Outcome)).ToList();
-        var goalList = goals.Goals.Select(g => new GoalEntry(g.Seconds, g.Scorer,
-            g.RodIndex is int rod ? table.Rods[rod].Role : null,
-            g.FigureId is int figure ? FigureIdentity.FigureOf(figure) : null, g.ShotKmh)).ToList();
-        var possession = stats.Report(frameSeconds);
-        var (left, right) = (Totals(list, TableSide.Left), Totals(list, TableSide.Right));
-        var score = new Score(goalList.Count(g => g.Side == TableSide.Left), goalList.Count(g => g.Side == TableSide.Right));
-        var heatmapReport = map.Report(frameSeconds);
-        return new FoosballResult(CurrentSchemaVersion, header.Fps, header.FrameStride, replay.FramesReplayed * frameSeconds,
-            possession, list, left, right, goalList, score, heatmapReport,
-            new Players(
-                Summary(score.Left, left, possession.Left, heatmapReport.LeftHalf),
-                Summary(score.Right, right, possession.Right, heatmapReport.RightHalf)));
+        var (fps, stride) = ReadHeader(worldStatePath);
+        var match = new FoosballMatch(engine, table, shot, goal, heatmap, speed);
+        foreach (var observation in WorldStateReplay.ReadObservations(worldStatePath)) match.Add(observation);
+        match.Finish();
+        return match.Result(fps, stride);
     }
 
-    private static PlayerSummary Summary(int goals, PlayerShots shots, PossessionShare possession, double half) =>
-        new(goals, shots.Count, shots.OnTarget, shots.FastestKmh, possession.Seconds, possession.Share, half);
-
-    private static PlayerShots Totals(IReadOnlyList<ShotEntry> shots, TableSide side)
+    /// <summary>The dump's first line, which <see cref="WorldStateReplay.ReadObservations"/> checks but does not return.</summary>
+    private static (double Fps, int Stride) ReadHeader(string worldStatePath)
     {
-        var own = shots.Where(s => s.Side == side).ToList();
-        return new PlayerShots(own.Count, own.Count(s => s.Outcome == ShotOutcome.OnTarget), own.Count > 0 ? own.Max(s => s.Kmh) : null);
+        var line = File.ReadLines(worldStatePath).FirstOrDefault(l => l.Length > 0);
+        if (line is not null)
+        {
+            using var json = JsonDocument.Parse(line);
+            var root = json.RootElement;
+            if (root.TryGetProperty("type", out var type) && type.GetString() == "header")
+                return (root.GetProperty("fps").GetDouble(), root.GetProperty("stride").GetInt32());
+        }
+        throw new InvalidDataException($"{worldStatePath} has no header line; it is not a world_state.jsonl.");
     }
 
     public void Save(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));

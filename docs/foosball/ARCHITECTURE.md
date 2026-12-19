@@ -303,7 +303,7 @@ Do tego czasu dane zbieramy na stole testowym.
     to temat 6.2.
 - [ ] **6.2 Host: pipeline na żywo**
   - Cel: działający system bez UI.
-  - Zakres: usługa łącząca kamerę, detekcję, Engine i sprzęt. Gol z IR scalany z obrazem.
+  - Zakres: usługa łącząca kamerę, detekcję i Engine. Gol z obrazu (`GoalRule`); bariery IR dojdą w etapie 5.
   - Gotowe, gdy: mecz na żywo daje poprawny `result.json`, opóźnienie zmierzone.
   - [x] 6.2a Pomiar fps przetwarzania (`live.md`). Na udawanej kamerze (film 5 w 720p, 120 fps) analiza robi
     najwyżej ok. 62 fps, bo sieć zajmuje 13–15 ms. Decyzja: stride 2 (60 fps), 0 zgubionych klatek, opóźnienie
@@ -312,7 +312,9 @@ Do tego czasu dane zbieramy na stole testowym.
     (`VideoFrame.CapturedAt`, zegar monotoniczny jak w V4L2), `Run` z `readAhead`. Na udawanej kamerze przy
     stride 2: 60 fps, 0 zgubionych, opóźnienie p50 23 ms. Przy stride 1, kolejce 1 i `readAhead` 1: p50 54 ms
     (`live.md`).
-  - [ ] 6.2c `FoosballMatch`: przyrostowe reguły, wspólne dla offline i na żywo; `Run` z `onObservation`.
+  - [x] 6.2c `FoosballMatch`: mecz liczony klatka po klatce, ten sam kod dla nagrania (`FoosballResult.FromWorldState`)
+    i na żywo. `Add` zwraca nowe strzały i gole, `Score` to bieżący wynik. `Run` ma `onObservation` z czasem złapania
+    klatki. `result.json` czterech analiz nagrania z kamery jest identyczny jak przed zmianą.
   - [ ] 6.2d Projekt `PitchWise.Foosball.Host` i `configs/foosball/live.json`.
   - [ ] 6.2e Nagranie meczu (`match.avi`) i zgodność czasu z nagraniem.
   - [ ] 6.2f Mecz na żywo na kamerze: lista, porównanie z offline, opóźnienie.

@@ -54,3 +54,12 @@ Dwa osobne zespoły, najdłuższy element 1653 mm:
 - Kamera na głowicy kulowej pod belką kamery, obiektyw 2105 nad podłogą (h = 1355 przy boisku na 750).
 - Do potwierdzenia: wysokość boiska nad podłogą, wysokość sufitu (~2,4 m do montażu), czy narożniki pod boiskiem
   są wolne od skrzynek bramek.
+
+## Mocowanie kamery na belce drewnianej
+
+Stelaż z profili jest odłożony. Na razie kamera wisi pod belką z kantówki 50×50, na mocowaniu z druku 3D z regulacją
+na trzech śrubach M4.
+
+Rysunki: `docs/foosball/drawings/kamera-mocowanie.pdf` (złożenie, detale z montażem i regulacją, wydruki i lista
+zakupów), generowane przez `python tools/table/camera_mount_drawings.py docs/foosball/drawings`. Model (SCAD, STL) jest
+poza repo, w `PROJEKTP/mocowanie_kamery`.
