@@ -12,7 +12,7 @@ public sealed class CameraOptionsTests : IDisposable
         var options = CameraOptions.Load(Path.Combine(AppContext.BaseDirectory, "camera.json"));
 
         Assert.Equal((1280, 720, 120.0, "MJPG"), (options.Width, options.Height, options.Fps, options.FourCC));
-        Assert.Equal(80, options.Exposure);
+        Assert.Equal((200, 128), (options.Exposure, options.Gain));
         Assert.Null(options.Focus);
     }
 

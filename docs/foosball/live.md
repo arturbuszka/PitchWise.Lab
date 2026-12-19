@@ -45,8 +45,10 @@ Kamery nie ma przy stole (brak długiego kabla), więc zastąpiło ją nagranie:
   `queueLength` wyrzuca najstarszą, gdy analiza nie nadąża;
 - opóźnienie to czas od zaplanowanego złapania klatki do końca detekcji. Śledzenie dokłada do tego ok. 0,1–0,3 ms.
 
-Pomiar wypada raczej pesymistycznie: plik ma ok. 58 Mb/s, a kamera ok. 17 Mb/s. Wątek udawanej kamery dekoduje
-też każdą klatkę, a z V4L2 dekodowana jest tylko klatka pobrana.
+Pomiar nie jest pesymistyczny, choć na początku tak wyglądało. Plik ma ok. 58 Mb/s, a prawdziwa kamera nad
+oświetlonym stołem 79–134 Mb/s ([`camera.md`](camera.md)). Te 17 Mb/s z kroku 6.1 to był prawie czarny obraz.
+Dekodowanie obrazu z kamery zajmuje średnio 4,5 ms na klatkę (p99 6,7 ms) bez innego obciążenia, a musi się
+zmieścić w 8,3 ms. Razem z analizą trzeba to zmierzyć na kamerze (6.2f).
 
 ### Wyniki
 

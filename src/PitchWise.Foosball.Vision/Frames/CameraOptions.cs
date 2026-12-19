@@ -10,7 +10,7 @@ namespace PitchWise.Foosball.Vision.Frames;
 /// <param name="Fps">Requested frame rate.</param>
 /// <param name="FourCC">Pixel format; MJPG, because raw YUYV is limited to 30 fps over USB 2.</param>
 /// <param name="BufferCount">Frames the driver queues; more survives a slow reader for longer, but adds delay.</param>
-/// <param name="Exposure">Manual exposure in 100 µs units; null leaves the camera's automatic exposure. At 120 fps it must stay at or below 83.</param>
+/// <param name="Exposure">Manual exposure in the camera's own steps; null leaves its automatic exposure. V4L2 says 100 µs, but the DECXIN's steps are much shorter: at 120 fps it gets brighter up to about 520 (<c>docs/foosball/camera.md</c>).</param>
 /// <param name="Gain">Sensor gain; null leaves it as it is.</param>
 /// <param name="Focus">Fixed focus; null leaves the camera's autofocus, which may hunt over a still table.</param>
 /// <param name="Stability">When the frame rate counts as stable; required in the file, optional only for code that never measures.</param>

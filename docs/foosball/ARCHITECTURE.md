@@ -290,7 +290,7 @@ Do tego czasu dane zbieramy na stole testowym.
   - Zakres: implementacja źródła klatek dla kamery, pomiar rzeczywistego fps.
   - Gotowe, gdy: stabilne 120 fps przez 10 minut.
   - Kamera: Decxin 3081 V1 (AR0234, migawka globalna), MJPEG 1280×720 przy 120 fps. Mimo złącza „USB3.0” zgłasza
-    się jako USB 2, ale strumień ma ok. 17 Mb/s, więc to wystarcza (pomiar ffmpeg: 120 fps przez 20 s).
+    się jako USB 2, ale to wystarcza: nad oświetlonym stołem strumień ma 79–134 Mb/s i 120 fps bez zgubionych klatek.
   - [x] 6.1a `FoosballAnalysis.Run` przyjmuje dowolne `IFrameSource`. `IFrameSource.FrameCount` jest `null` dla
     źródła bez końca, a postęp ma wtedy `Planned` = 0.
   - [x] 6.1b `CameraFrameSource` (V4L2 przez OpenCV) i `configs/foosball/camera.json` (urządzenie po nazwie, tryb,
