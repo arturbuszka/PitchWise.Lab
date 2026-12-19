@@ -1,0 +1,16 @@
+// A live match with PitchWise.Foosball.Host (step 6.2d). One start of the program is one match.
+{
+  // Every 2nd frame of the 120 fps camera, 60 fps: what a GTX 1660 Ti keeps up with (docs/foosball/live.md).
+  "stride": 2,
+  // Frames waiting for the analysis; more only adds delay when it is behind.
+  "queueLength": 1,
+
+  // The match ends at this many goals of one player (0 = no limit), or after maxMinutes.
+  "goalsToWin": 10,
+  "maxMinutes": 15,
+
+  // One folder per match, laid out as by foosball analyze. data/ is not in git.
+  "matchesDirectory": "data/matches",
+  // The table in the camera's picture, from foosball calibrate. Again after the camera or the table moves.
+  "calibration": "data/foosball/camera.calib.json"
+}

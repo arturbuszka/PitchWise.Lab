@@ -1,0 +1,161 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using OpenCvSharp;
+using PitchWise.Engine;
+using PitchWise.Foosball.Host;
+using PitchWise.Foosball.Vision.Analysis;
+using PitchWise.Foosball.Vision.Detection;
+using PitchWise.Foosball.Vision.Frames;
+
+namespace PitchWise.Foosball.Tests;
+
+/// <summary>Whole matches of the Host, with a made-up camera and detector: the Left player scores every 3 seconds.</summary>
+public sealed class LiveMatchTests : IDisposable
+{
+    private const int Stride = 2;
+
+    private readonly string _dir = Directory.CreateTempSubdirectory("foosball-live-").FullName;
+    private readonly string _folder;
+    private readonly AnalysisConfigs _configs;
+    private readonly ScoringBall _detector = new();
+
+    public LiveMatchTests()
+    {
+        _folder = Path.Combine(_dir, "match");
+        var calibration = Path.Combine(_dir, "camera.calib.json");
+        File.WriteAllText(calibration,
+            """{ "imageWidth": 800, "imageHeight": 600, "corners": [[100,100],[700,100],[700,450],[100,450]] }""");
+        _configs = AnalysisConfigs.FromDirectory(AppContext.BaseDirectory, calibration);
+    }
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    [Fact]
+    public void EndsWhenAPlayerHasTheGoalsToWin()
+    {
+        var camera = new TableCamera(_detector);
+
+        var report = Play(camera, goalsToWin: 2);
+
+        Assert.Equal((MatchEnd.GoalsReached, new Score(2, 0)), (report.End, report.Result.Score));
+        Assert.InRange(report.Result.DurationSeconds, 3.5, 4.5); // the second goal, not the camera's end
+        Assert.True(camera.Disposed);
+        Assert.NotNull(report.Latency);
+    }
+
+    [Fact]
+    public void EndsWhenTimeIsUpWithoutAGoalLimit()
+    {
+        var report = Play(new TableCamera(_detector), goalsToWin: 0, maxMinutes: 5 / 60.0);
+
+        Assert.Equal((MatchEnd.TimeUp, new Score(2, 0)), (report.End, report.Result.Score));
+        Assert.InRange(report.Result.DurationSeconds, 5, 5.2);
+    }
+
+    [Fact]
+    public void AStoppedMatchIsSaved()
+    {
+        using var stop = new CancellationTokenSource();
+        _detector.OnFrame = n => { if (n == 100) stop.Cancel(); };
+
+        var report = Play(new TableCamera(_detector), stop: stop.Token);
+
+        Assert.Equal((MatchEnd.Stopped, new Score(1, 0)), (report.End, report.Result.Score));
+        Assert.InRange(report.Summary.Processed, 100, 110);
+        Assert.True(File.Exists(Path.Combine(_folder, AnalysisFolder.ResultFile)));
+    }
+
+    [Fact]
+    public void WritesTheFolderOfAnAnalysisAndItsFramesGiveTheSameScore()
+    {
+        var video = Path.Combine(_dir, "match.avi");
+
+        var report = Play(new TableCamera(_detector, count: 600), video: video);
+
+        Assert.Equal(MatchEnd.SourceEnded, report.End);
+        foreach (var file in new[] { AnalysisFolder.WorldStateFile, AnalysisFolder.ResultFile, AnalysisFolder.HeatmapFile,
+                     AnalysisFolder.CalibrationFile, AnalysisFolder.TableFile, AnalysisFolder.EngineFile,
+                     AnalysisFolder.TrackerFile, AnalysisFolder.RulesFile })
+            Assert.True(File.Exists(Path.Combine(_folder, file)), file);
+        Assert.Equal(video, AnalysisFolder.Load(_folder).Video);
+
+        var saved = FoosballResult.Load(Path.Combine(_folder, AnalysisFolder.ResultFile));
+        var frames = WorldStateReplay.ReadObservations(Path.Combine(_folder, AnalysisFolder.WorldStateFile)).Count();
+        Assert.Equal((report.Result.Score, 120.0, Stride), (saved.Score, saved.Fps, saved.Stride));
+        Assert.Equal(report.Summary.Processed, frames);
+        Assert.Equal(frames * Stride / 120.0, saved.DurationSeconds, 6);
+    }
+
+    [Fact]
+    public void WithoutARecordingThereIsNoSession()
+    {
+        Play(new TableCamera(_detector, count: 100));
+
+        Assert.False(File.Exists(Path.Combine(_folder, AnalysisFolder.SessionFile)));
+    }
+
+    [Fact]
+    public void ACameraFailureKeepsWhatWasSeenButNoResult()
+    {
+        Assert.Throws<IOException>(() => Play(new TableCamera(_detector, count: 100, failure: new IOException("unplugged"))));
+
+        Assert.Equal(50, WorldStateReplay.ReadObservations(Path.Combine(_folder, AnalysisFolder.WorldStateFile)).Count());
+        Assert.False(File.Exists(Path.Combine(_folder, AnalysisFolder.ResultFile)));
+    }
+
+    private MatchReport Play(TableCamera camera, int goalsToWin = 10, double maxMinutes = 15, string? video = null,
+        CancellationToken stop = default)
+    {
+        // Room for the few frames the camera may be ahead, so none is dropped however the threads run.
+        var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, _configs.Calibration);
+        return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, _detector, _folder, video, stop);
+    }
+
+    /// <summary>120 fps by its timestamps, but as fast as the detector takes the frames.</summary>
+    private sealed class TableCamera(ScoringBall detector, int count = 3000, Exception? failure = null) : IFrameSource
+    {
+        public double Fps => 120;
+        public int Width => 800;
+        public int Height => 600;
+        public long? FrameCount => null;
+        public bool Disposed { get; private set; }
+
+        public IEnumerable<VideoFrame> ReadFrames()
+        {
+            for (var i = 0; i < count; i++)
+            {
+                SpinWait.SpinUntil(() => i / Stride - detector.Detected < 4, TimeSpan.FromSeconds(1));
+                yield return new VideoFrame(i, TimeSpan.FromSeconds(i / Fps), new Mat(1, 1, MatType.CV_8UC3));
+            }
+            if (failure is not null) throw failure;
+        }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    /// <summary>In each 3 s: the ball rests, rolls behind the goal line at x = 700 px by 0.75 s, lies there and rolls back.</summary>
+    private sealed class ScoringBall : IFoosballDetector
+    {
+        private int _detected;
+
+        public int Detected => Volatile.Read(ref _detected);
+        public Action<int>? OnFrame { get; set; }
+
+        public FrameDetections Detect(Mat image)
+        {
+            var t = Detected * Stride / 120.0 % 3;
+            var x = t switch
+            {
+                < 0.5 => 500,
+                < 0.75 => 500 + 220 * (t - 0.5) / 0.25,
+                < 1.5 => 720,
+                < 2.5 => 720 - 220 * (t - 1.5),
+                _ => 500,
+            };
+            var number = Interlocked.Increment(ref _detected);
+            OnFrame?.Invoke(number);
+            return new(new Detection(new Rect2f((float)x - 10, 265, 20, 20), 0.9f), []);
+        }
+
+        public void Dispose() { }
+    }
+}

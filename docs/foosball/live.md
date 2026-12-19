@@ -103,6 +103,22 @@ Cały film 5 przez `imdecode`:
 Udawana kamera jest teraz w repo jako `ReplayCameraSource` (krok 6.2d): nagranie MJPEG, klatka dostępna w chwili
 swojego PTS, dekodowanie przez `imdecode`. Służy do powtarzalnych prób, a na żywo obraz daje `CameraFrameSource`.
 
+## Host (krok 6.2d)
+
+`PitchWise.Foosball.Host`, stride 2, kolejka 1, opóźnienie od złapania klatki do policzenia strzałów i goli
+(2026-12-19):
+
+| Źródło | Czas | Zgubione klatki | Opóźnienie p50 / p99 / maks. | Wynik |
+|---|---|---|---|---|
+| nagranie A (`ReplayCameraSource`) | 45 s | 4 z 2702 | 24 / 54 / 100 ms | 0:3, jak offline |
+| nagranie B (`ReplayCameraSource`) | 40 s | 2 z 2402 | 24 / 34 / 82 ms | 0:0, jak offline |
+| kamera, pusty stół | 54 s | 3 z 3217 | 32 / 49 / 106 ms | 0:0 |
+
+- Zgubione klatki są tylko w pierwszych 0,4 s meczu (rozruch), potem nie ginie żadna.
+- Na nagraniu A brakuje przez to strzału z 0,14 s, więc gol z 0,27 s nie ma autora. W prawdziwym meczu nikt nie
+  strzela w pierwszej ćwierci sekundy.
+- Cały mecz na kamerze, z grą, jest do sprawdzenia w 6.2f.
+
 ## Do powtórzenia z kamerą
 
 - fps i opóźnienie na prawdziwej kamerze nad oświetlonym stołem (6.2f);

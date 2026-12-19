@@ -1,0 +1,40 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace PitchWise.Foosball.Host;
+
+/// <summary>How a live match is run, read from <c>configs/foosball/live.json</c>. Relative paths resolve against the working directory.</summary>
+/// <param name="Stride">Analyse every Nth camera frame.</param>
+/// <param name="QueueLength">Frames waiting for the analysis at most; beyond that the oldest is dropped.</param>
+/// <param name="GoalsToWin">The match ends when a player has this many goals; 0 means no limit.</param>
+/// <param name="MaxMinutes">The match ends after this long, whatever the score.</param>
+/// <param name="MatchesDirectory">Each match gets its own folder in here.</param>
+/// <param name="Calibration">The table's calibration in the camera's picture, from <c>foosball calibrate</c>.</param>
+public sealed record LiveOptions(
+    [property: JsonRequired] int Stride,
+    [property: JsonRequired] int QueueLength,
+    [property: JsonRequired] int GoalsToWin,
+    [property: JsonRequired] double MaxMinutes,
+    [property: JsonRequired] string MatchesDirectory,
+    [property: JsonRequired] string Calibration)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    };
+
+    public static LiveOptions Load(string path)
+    {
+        var options = JsonSerializer.Deserialize<LiveOptions>(File.ReadAllText(path), JsonOptions)
+            ?? throw new InvalidDataException($"Empty live config {path}");
+        if (options.Stride < 1 || options.QueueLength < 1)
+            throw new InvalidDataException($"{path}: stride and queueLength must be at least 1");
+        if (options.GoalsToWin < 0 || options.MaxMinutes <= 0)
+            throw new InvalidDataException($"{path}: goalsToWin must not be negative and maxMinutes must be positive");
+        if (string.IsNullOrWhiteSpace(options.MatchesDirectory) || string.IsNullOrWhiteSpace(options.Calibration))
+            throw new InvalidDataException($"{path}: matchesDirectory and calibration must not be empty");
+        return options;
+    }
+}

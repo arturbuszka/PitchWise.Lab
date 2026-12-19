@@ -92,6 +92,35 @@ The analysis goes to a folder next to the video, `game.foosball/`:
 | `session.json` | Which video the analysis belongs to |
 | `calibration.json`, `table.json`, `engine.json`, `tracker.json` | Copies of the configs used, so the folder still describes that run after the configs change |
 
+## A live match
+
+`PitchWise.Foosball.Host` plays one match from the camera, then ends. It needs an NVIDIA GPU to keep up.
+
+1. Calibrate the camera's picture. Do it again whenever the camera or the table has moved, even by a centimetre:
+
+   ```bash
+   mkdir -p data/foosball
+   dotnet run --project src/PitchWise.Cli -c Release -- foosball camera --seconds 5 --snapshot data/foosball/camera.png
+   dotnet run --project src/PitchWise.Cli -c Release -- \
+       foosball calibrate data/foosball/camera.png data/foosball/camera.calib.json x1,y1 x2,y2 x3,y3 x4,y4
+   ```
+
+2. Start the match, with the CUDA libraries on the path:
+
+   ```bash
+   export LD_LIBRARY_PATH="$(ls -d ~/cuda12-libs/lib/python3*/site-packages/nvidia/*/lib | paste -sd:)"
+   dotnet run --project src/PitchWise.Foosball.Host -c Release
+   ```
+
+It logs shots, goals and the score, and ends at `goalsToWin` goals, after `maxMinutes`, or on Ctrl+C; the match is
+saved in every case. These settings are in `configs/foosball/live.json`. Each match gets a folder in `data/matches/`
+with the files of an analysis, but no `session.json` yet: that comes with the recording of the match (step 6.2e).
+If the camera fails, the program ends with code 1 and the folder keeps `world_state.jsonl`; `foosball stats` makes
+the result from it.
+
+`--video <recording>` plays an MJPEG recording in place of the camera, at its own speed, to try things out without
+playing. Its calibration is `<recording>.calib.json`, or the one given with `--calib`.
+
 ## Options
 
 These go after the command. `detect` takes only `--detector`, `--stride` and `--max-frames`.

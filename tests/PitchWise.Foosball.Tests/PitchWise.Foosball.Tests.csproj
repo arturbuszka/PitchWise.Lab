@@ -22,6 +22,7 @@
     <None Include="..\..\configs\foosball\tracker.json" Link="tracker.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\configs\foosball\rules.json" Link="rules.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\configs\foosball\camera.json" Link="camera.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\configs\foosball\live.json" Link="live.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Data\frames\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
@@ -32,6 +33,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PitchWise.Foosball\PitchWise.Foosball.csproj" />
     <ProjectReference Include="..\..\src\PitchWise.Foosball.Vision\PitchWise.Foosball.Vision.csproj" />
+    <ProjectReference Include="..\..\src\PitchWise.Foosball.Host\PitchWise.Foosball.Host.csproj" />
   </ItemGroup>
 
 </Project>
