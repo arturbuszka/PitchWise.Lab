@@ -316,6 +316,9 @@ Do tego czasu dane zbieramy na stole testowym.
     i na żywo. `Add` zwraca nowe strzały i gole, `Score` to bieżący wynik. `Run` ma `onObservation` z czasem złapania
     klatki. `result.json` czterech analiz nagrania z kamery jest identyczny jak przed zmianą.
   - [ ] 6.2d Projekt `PitchWise.Foosball.Host` i `configs/foosball/live.json`.
+    - [x] 6.2d-1 `ReplayCameraSource` (nagranie MJPEG w tempie kamery, do powtarzalnych prób bez gry przy stole),
+      `LiveFrameSource.Stop` (koniec meczu bez wyjątku) i `FoosballAnalysis.SaveFolder` wspólne dla `analyze` i Host.
+    - [ ] 6.2d-2 Host: `live.json`, jeden mecz na uruchomienie, koniec po golach, czasie albo Ctrl+C.
   - [ ] 6.2e Nagranie meczu (`match.avi`) i zgodność czasu z nagraniem.
   - [ ] 6.2f Mecz na żywo na kamerze: lista, porównanie z offline, opóźnienie.
 - [ ] **6.3 Tablica wyników na TV**

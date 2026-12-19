@@ -108,6 +108,46 @@ public sealed class LiveFrameSourceTests
     }
 
     [Fact]
+    public async Task StopGivesTheQueuedFramesAndEndsWithoutAnError()
+    {
+        var camera = new FakeCamera(count: -1, interval: TimeSpan.FromMilliseconds(1));
+        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 3);
+        using var frames = live.ReadFrames().GetEnumerator();
+        Assert.True(SpinWait.SpinUntil(() => live.Dropped > 0, Timeout)); // the queue is full
+
+        live.Stop();
+
+        var left = 0;
+        await Task.Run(() =>
+        {
+            while (frames.MoveNext())
+            {
+                frames.Current.Dispose();
+                left++;
+            }
+        }).WaitAsync(Timeout);
+        Assert.Equal(3, left);
+    }
+
+    [Fact]
+    public async Task StopFromTheReaderEndsACameraThatFailsLater()
+    {
+        using var release = new ManualResetEventSlim();
+        var camera = new FakeCamera(count: 1, failure: new IOException("unplugged"), beforeEnd: release.Wait);
+        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 1);
+
+        await Task.Run(() =>
+        {
+            foreach (var frame in live.ReadFrames())
+            {
+                frame.Dispose();
+                live.Stop(); // the camera still hangs in its next read
+            }
+        }).WaitAsync(Timeout);
+        release.Set();
+    }
+
+    [Fact]
     public void ReadsOnlyOnce()
     {
         using var live = new LiveFrameSource(new FakeCamera(count: 1), stride: 1, queueLength: 1);
@@ -130,7 +170,7 @@ public sealed class LiveFrameSourceTests
     /// Frames carry the capture time <paramref name="capturedAt"/> gives for their index, none without it.
     /// </summary>
     private sealed class FakeCamera(int count, TimeSpan interval = default, Exception? failure = null,
-        Func<long, TimeSpan>? capturedAt = null) : IFrameSource
+        Func<long, TimeSpan>? capturedAt = null, Action? beforeEnd = null) : IFrameSource
     {
         private readonly List<Mat> _made = [];
 
@@ -154,6 +194,7 @@ public sealed class LiveFrameSourceTests
                 lock (_made) _made.Add(image);
                 yield return new VideoFrame(i, TimeSpan.FromMilliseconds(i * 8), image, capturedAt?.Invoke(i));
             }
+            beforeEnd?.Invoke();
             if (failure is not null) throw failure;
         }
 

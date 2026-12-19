@@ -54,7 +54,7 @@ public sealed class LiveFrameSource : IFrameSource
     public long Dropped => Interlocked.Read(ref _dropped);
 
     /// <summary>
-    /// Starts reading the camera and gives its frames until it ends, or until <see cref="Dispose"/>. An error
+    /// Starts reading the camera and gives its frames until it ends, or until <see cref="Stop"/> or <see cref="Dispose"/>. An error
     /// of the camera, e.g. unplugged, is thrown here once the frames before it are given. Only one reader.
     /// </summary>
     public IEnumerable<VideoFrame> ReadFrames()
@@ -78,7 +78,7 @@ public sealed class LiveFrameSource : IFrameSource
                 while (_queue.Count == 0 && !_finished) Monitor.Wait(_lock);
                 if (_queue.Count == 0)
                 {
-                    if (_error is not null) ExceptionDispatchInfo.Throw(_error);
+                    if (_error is not null && !_stopping) ExceptionDispatchInfo.Throw(_error);
                     yield break;
                 }
                 frame = _queue.Dequeue();
@@ -104,6 +104,11 @@ public sealed class LiveFrameSource : IFrameSource
                 }
                 lock (_lock)
                 {
+                    if (_finished) // stopped since the check above
+                    {
+                        frame.Dispose();
+                        break;
+                    }
                     if (_queue.Count >= _queueLength)
                     {
                         _queue.Dequeue().Dispose();
@@ -130,19 +135,29 @@ public sealed class LiveFrameSource : IFrameSource
     }
 
     /// <summary>
+    /// Ends the stream as if the camera had: <see cref="ReadFrames"/> gives the frames already queued, then ends
+    /// without an error. Does not wait for the camera, so it may be called from any thread, also the one analysing.
+    /// </summary>
+    public void Stop()
+    {
+        _stopping = true;
+        lock (_lock)
+        {
+            _finished = true;
+            Monitor.PulseAll(_lock);
+        }
+    }
+
+    /// <summary>
     /// Stops the camera thread, ends a waiting <see cref="ReadFrames"/> and gives back the queued frames.
     /// Waits for the camera's next frame, or for its read to fail, before disposing it.
     /// </summary>
     public void Dispose()
     {
-        _stopping = true;
+        Stop();
         _thread?.Join();
         lock (_lock)
-        {
-            _finished = true;
             while (_queue.Count > 0) _queue.Dequeue().Dispose();
-            Monitor.PulseAll(_lock);
-        }
         _inner.Dispose();
     }
 }

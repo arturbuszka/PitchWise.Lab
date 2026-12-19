@@ -85,11 +85,22 @@ public static class FoosballAnalysis
             configs, detector, stride, maxFrames, onFrame, cancellation, frameInterval);
 
         var table = TableModel.Load(configs.Table);
-        var heatmap = HeatmapOptions.Load(configs.Rules);
         var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(configs.Engine, table), table,
-            ShotOptions.Load(configs.Rules), GoalOptions.Load(configs.Rules), heatmap, TrackerOptions.Load(configs.Tracker).Speed);
+            ShotOptions.Load(configs.Rules), GoalOptions.Load(configs.Rules), HeatmapOptions.Load(configs.Rules),
+            TrackerOptions.Load(configs.Tracker).Speed);
+        SaveFolder(folder, configs, result, video);
+        return summary;
+    }
+
+    /// <summary>
+    /// Completes a folder that already has its <c>world_state.jsonl</c>: the result, the heatmap, copies of the
+    /// configs and, last, <c>session.json</c>. Shared by a recording's analysis and a live match.
+    /// </summary>
+    /// <param name="video">The recording the folder belongs to; null leaves out <c>session.json</c>, as there is nothing to open.</param>
+    public static void SaveFolder(string folder, AnalysisConfigs configs, FoosballResult result, string? video)
+    {
         result.Save(Path.Combine(folder, AnalysisFolder.ResultFile));
-        HeatmapImage.Save(result, table, heatmap, Path.Combine(folder, AnalysisFolder.HeatmapFile));
+        HeatmapImage.Save(result, TableModel.Load(configs.Table), HeatmapOptions.Load(configs.Rules), Path.Combine(folder, AnalysisFolder.HeatmapFile));
 
         // Snapshots, so the folder still describes this run after the configs in the repo change.
         File.Copy(configs.Calibration, Path.Combine(folder, AnalysisFolder.CalibrationFile), overwrite: true);
@@ -97,8 +108,7 @@ public static class FoosballAnalysis
         File.Copy(configs.Engine, Path.Combine(folder, AnalysisFolder.EngineFile), overwrite: true);
         File.Copy(configs.Tracker, Path.Combine(folder, AnalysisFolder.TrackerFile), overwrite: true);
         File.Copy(configs.Rules, Path.Combine(folder, AnalysisFolder.RulesFile), overwrite: true);
-        new AnalysisFolder(Path.GetFullPath(video)).Save(folder);
-        return summary;
+        if (video is not null) new AnalysisFolder(Path.GetFullPath(video)).Save(folder);
     }
 
     /// <summary>Tracks the recording and writes the review video when <paramref name="renderPath"/> is set, the engine's input when <paramref name="worldStatePath"/> is.</summary>

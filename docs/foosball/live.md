@@ -100,6 +100,9 @@ Cały film 5 przez `imdecode`:
 - Strzały i gole we wszystkich czterech przebiegach jak przy stride 2 w 6.2a (5 z 7 i 2 fałszywe, gole 2 z 2,
   autor 1 z 2).
 
+Udawana kamera jest teraz w repo jako `ReplayCameraSource` (krok 6.2d): nagranie MJPEG, klatka dostępna w chwili
+swojego PTS, dekodowanie przez `imdecode`. Służy do powtarzalnych prób, a na żywo obraz daje `CameraFrameSource`.
+
 ## Do powtórzenia z kamerą
 
 - fps i opóźnienie na prawdziwej kamerze nad oświetlonym stołem (6.2f);
