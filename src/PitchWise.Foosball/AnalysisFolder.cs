@@ -17,6 +17,8 @@ public sealed record AnalysisFolder(string Video)
     public const string RenderFile = "render.mp4";
     /// <summary>The ball heatmap of <see cref="ResultFile"/> as a picture of the field from above.</summary>
     public const string HeatmapFile = "heatmap.png";
+    /// <summary>The recording of a live match, which lies in its folder; a recording analysed later stays where it was.</summary>
+    public const string RecordingFile = "match.avi";
     public const string CalibrationFile = "calibration.json";
     public const string TableFile = "table.json";
     public const string EngineFile = "engine.json";

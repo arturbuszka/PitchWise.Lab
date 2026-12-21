@@ -12,7 +12,9 @@ public sealed record Latency(double P50, double P99, double Max);
 
 /// <param name="Dropped">Frames left out because the analysis was behind.</param>
 /// <param name="Latency">Null without a single frame.</param>
-public sealed record MatchReport(MatchEnd End, FoosballResult Result, AnalysisSummary Summary, long Dropped, Latency? Latency);
+/// <param name="Recording">Null when the match was not recorded.</param>
+public sealed record MatchReport(MatchEnd End, FoosballResult Result, AnalysisSummary Summary, long Dropped, Latency? Latency,
+    RecordingReport? Recording);
 
 /// <summary>Plays one match from a camera: counts it as it runs, ends it by the rules of <see cref="LiveOptions"/> and writes its folder.</summary>
 public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILogger logger)
@@ -22,8 +24,8 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
     /// <c>result.json</c> and <c>world_state.jsonl</c> cover the same frames.
     /// </summary>
     /// <param name="camera">Disposed at the end.</param>
-    /// <param name="folder">Laid out as by <c>foosball analyze</c>, without <c>render.mp4</c>.</param>
-    /// <param name="video">The recording of this match, for <c>session.json</c>; null when there is none.</param>
+    /// <param name="folder">Laid out as by <c>foosball analyze</c>, without <c>render.mp4</c>, with <c>match.avi</c> when recording.</param>
+    /// <param name="video">The recording played instead of the camera, for <c>session.json</c> when the match itself has none; null for the camera.</param>
     /// <param name="stop">Ends the match early; it is still saved.</param>
     /// <exception cref="IOException">The camera failed. <c>world_state.jsonl</c> stays, up to that moment.</exception>
     public MatchReport Play(IFrameSource camera, IFoosballDetector detector, string folder, string? video, CancellationToken stop)
@@ -33,7 +35,11 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
         var match = new FoosballMatch(FoosballEngineConfig.Load(configs.Engine, table), table, ShotOptions.Load(configs.Rules),
             GoalOptions.Load(configs.Rules), HeatmapOptions.Load(configs.Rules), TrackerOptions.Load(configs.Tracker).Speed);
         Directory.CreateDirectory(folder);
+        var recording = Path.Combine(folder, AnalysisFolder.RecordingFile);
+        using var recorder = options.Record ? new MatchRecorder(recording, source.Fps, options.RecordQueueLength) : null;
+        source.OnFrame = recorder is null ? null : recorder.Add;
 
+        var warned = false;
         MatchEnd? end = null;
         var delays = new List<double>();
         using var stopping = stop.Register(source.Stop);
@@ -42,6 +48,12 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
             {
                 Log(match.Add(observation), match.Score);
                 if (capturedAt is { } at) delays.Add((VideoFrame.MonotonicNow - at).TotalMilliseconds);
+
+                if (!warned && recorder?.Error is { } error)
+                {
+                    warned = true;
+                    logger.LogWarning("The recording failed, the match goes on without it: {Error}", error);
+                }
 
                 if (end is not null) return;
                 if (options.GoalsToWin > 0 && Math.Max(match.Score.Left, match.Score.Right) >= options.GoalsToWin)
@@ -53,9 +65,11 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
         Log(match.Finish(), match.Score);
 
         var result = match.Result(source.Fps, options.Stride);
-        FoosballAnalysis.SaveFolder(folder, configs, result, video);
+        var recorded = recorder?.Finish();
+        // A broken recording is not worth opening with the match, so then there is no session.json.
+        FoosballAnalysis.SaveFolder(folder, configs, result, recorded is { Error: null } ? recording : video);
         return new MatchReport(end ?? (stop.IsCancellationRequested ? MatchEnd.Stopped : MatchEnd.SourceEnded),
-            result, summary, source.Dropped, Summarise(delays));
+            result, summary, source.Dropped, Summarise(delays), recorded);
     }
 
     private void Log(MatchUpdate update, Score score)

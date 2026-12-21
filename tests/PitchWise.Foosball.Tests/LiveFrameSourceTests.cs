@@ -24,6 +24,24 @@ public sealed class LiveFrameSourceTests
     }
 
     [Fact]
+    public void OnFrameGetsAlsoTheFramesTheStrideLeavesOut()
+    {
+        var seen = new List<long>();
+        using var live = new LiveFrameSource(new FakeCamera(count: 10), stride: 4, queueLength: 1)
+        {
+            OnFrame = f =>
+            {
+                Assert.False(f.Image.IsDisposed);
+                seen.Add(f.Index);
+            },
+        };
+
+        live.ReadFrames().ToList().ForEach(f => f.Dispose());
+
+        Assert.Equal(Enumerable.Range(0, 10).Select(i => (long)i), seen);
+    }
+
+    [Fact]
     public void KeepsTheCameraCaptureTimeAndStampsArrivalWhenThereIsNone()
     {
         using var stamped = new LiveFrameSource(new FakeCamera(count: 3, capturedAt: i => TimeSpan.FromSeconds(100 + i)), 1, 10);

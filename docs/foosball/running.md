@@ -94,7 +94,8 @@ The analysis goes to a folder next to the video, `game.foosball/`:
 
 ## A live match
 
-`PitchWise.Foosball.Host` plays one match from the camera, then ends. It needs an NVIDIA GPU to keep up.
+`PitchWise.Foosball.Host` plays one match from the camera, then ends. It needs an NVIDIA GPU to keep up, and ffmpeg
+to record the match.
 
 1. Calibrate the camera's picture. Do it again whenever the camera or the table has moved, even by a centimetre:
 
@@ -114,7 +115,9 @@ The analysis goes to a folder next to the video, `game.foosball/`:
 
 It logs shots, goals and the score, and ends at `goalsToWin` goals, after `maxMinutes`, or on Ctrl+C; the match is
 saved in every case. These settings are in `configs/foosball/live.json`. Each match gets a folder in `data/matches/`
-with the files of an analysis, but no `session.json` yet: that comes with the recording of the match (step 6.2e).
+with the files of an analysis and `match.avi`, every frame of the camera at 120 fps, about 1 GB a minute. Times in
+`world_state.jsonl` and `result.json` are positions in that recording. `"record": false` turns it off; then, or when
+recording fails during the match, a match from the camera has no `session.json`.
 If the camera fails, the program ends with code 1 and the folder keeps `world_state.jsonl`; `foosball stats` makes
 the result from it.
 

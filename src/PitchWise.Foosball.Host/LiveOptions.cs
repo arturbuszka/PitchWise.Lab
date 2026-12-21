@@ -9,6 +9,8 @@ namespace PitchWise.Foosball.Host;
 /// <param name="GoalsToWin">The match ends when a player has this many goals; 0 means no limit.</param>
 /// <param name="MaxMinutes">The match ends after this long, whatever the score.</param>
 /// <param name="MatchesDirectory">Each match gets its own folder in here.</param>
+/// <param name="Record">Record every camera frame of the match; needs ffmpeg.</param>
+/// <param name="RecordQueueLength">Frames waiting to be written at most; beyond that new ones are lost from the recording.</param>
 /// <param name="Calibration">The table's calibration in the camera's picture, from <c>foosball calibrate</c>.</param>
 public sealed record LiveOptions(
     [property: JsonRequired] int Stride,
@@ -16,6 +18,8 @@ public sealed record LiveOptions(
     [property: JsonRequired] int GoalsToWin,
     [property: JsonRequired] double MaxMinutes,
     [property: JsonRequired] string MatchesDirectory,
+    [property: JsonRequired] bool Record,
+    [property: JsonRequired] int RecordQueueLength,
     [property: JsonRequired] string Calibration)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -29,8 +33,8 @@ public sealed record LiveOptions(
     {
         var options = JsonSerializer.Deserialize<LiveOptions>(File.ReadAllText(path), JsonOptions)
             ?? throw new InvalidDataException($"Empty live config {path}");
-        if (options.Stride < 1 || options.QueueLength < 1)
-            throw new InvalidDataException($"{path}: stride and queueLength must be at least 1");
+        if (options.Stride < 1 || options.QueueLength < 1 || options.RecordQueueLength < 1)
+            throw new InvalidDataException($"{path}: stride, queueLength and recordQueueLength must be at least 1");
         if (options.GoalsToWin < 0 || options.MaxMinutes <= 0)
             throw new InvalidDataException($"{path}: goalsToWin must not be negative and maxMinutes must be positive");
         if (string.IsNullOrWhiteSpace(options.MatchesDirectory) || string.IsNullOrWhiteSpace(options.Calibration))

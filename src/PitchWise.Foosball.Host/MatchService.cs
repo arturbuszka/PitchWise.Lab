@@ -52,6 +52,11 @@ public sealed class MatchService(MatchSetup setup, IHostApplicationLifetime life
             report.Summary.Processed, report.Dropped, report.Summary.Timings.Detect);
         if (report.Latency is { } latency)
             logger.LogInformation("Delay from capture: p50 {P50:F0}, p99 {P99:F0}, max {Max:F0} ms", latency.P50, latency.P99, latency.Max);
+        if (report.Recording is { Error: null } r)
+            logger.LogInformation("Recorded {Frames} frames: {Repeated} repeated, {Skipped} skipped, {Dropped} lost by slow writing",
+                r.Frames, r.Repeated, r.Skipped, r.Dropped);
+        else if (report.Recording is { } failed)
+            logger.LogWarning("The match has no complete recording: {Error}", failed.Error);
     }
 
     private IFrameSource Open()

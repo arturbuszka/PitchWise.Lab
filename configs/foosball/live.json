@@ -11,6 +11,12 @@
 
   // One folder per match, laid out as by foosball analyze. data/ is not in git.
   "matchesDirectory": "data/matches",
+
+  // Keep the camera's picture of the whole match, all 120 fps, as match.avi in its folder: about 1 GB a minute.
+  // Needs ffmpeg. The queue rides out a slow disk: 120 frames are 1 s, 15-30 MB of memory.
+  "record": true,
+  "recordQueueLength": 120,
+
   // The table in the camera's picture, from foosball calibrate. Again after the camera or the table moves.
   "calibration": "data/foosball/camera.calib.json"
 }

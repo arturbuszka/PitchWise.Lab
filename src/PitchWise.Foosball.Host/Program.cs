@@ -1,6 +1,7 @@
 using PitchWise.Foosball;
 using PitchWise.Foosball.Host;
 using PitchWise.Foosball.Vision.Analysis;
+using PitchWise.Foosball.Vision.Frames;
 
 const string Configs = "configs/foosball";
 
@@ -23,6 +24,20 @@ if (!File.Exists(calibration))
 {
     Console.Error.WriteLine($"no calibration {calibration}: make it with foosball calibrate or pass --calib <calib.json>");
     return 1;
+}
+
+if (live.Record)
+{
+    try
+    {
+        MatchRecorder.FindProgram("ffmpeg");
+        MatchRecorder.FindProgram("setsid");
+    }
+    catch (FileNotFoundException e)
+    {
+        Console.Error.WriteLine($"{e.Message}: install it or set \"record\": false in {Path.Combine(Configs, "live.json")}");
+        return 1;
+    }
 }
 
 var builder = WebApplication.CreateBuilder();

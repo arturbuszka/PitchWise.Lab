@@ -85,6 +85,29 @@ public sealed class LiveMatchTests : IDisposable
         Assert.Equal(frames * Stride / 120.0, saved.DurationSeconds, 6);
     }
 
+    [RequiresFfmpegFact]
+    public void ARecordedMatchHasEveryCameraFrameAndOpensWithItsRecording()
+    {
+        var report = Play(new TableCamera(_detector, count: 600, jpeg: true), video: "played.avi", record: true);
+
+        Assert.Equal(new RecordingReport(600, 0, 0, 0, null), report.Recording);
+        var video = AnalysisFolder.Load(_folder).Video;
+        Assert.Equal(Path.Combine(_folder, AnalysisFolder.RecordingFile), video);
+        using var file = new VideoFileFrameSource(video);
+        Assert.Equal((120.0, 600L), (file.Fps, file.FrameCount));
+    }
+
+    [RequiresFfmpegFact]
+    public void AFailedRecordingLeavesAMatchWithoutSession()
+    {
+        var report = Play(new TableCamera(_detector), goalsToWin: 2, record: true); // no JPEGs to record
+
+        Assert.NotNull(report.Recording!.Error);
+        Assert.Equal((MatchEnd.GoalsReached, new Score(2, 0)), (report.End, report.Result.Score));
+        Assert.True(File.Exists(Path.Combine(_folder, AnalysisFolder.ResultFile)));
+        Assert.False(File.Exists(Path.Combine(_folder, AnalysisFolder.SessionFile)));
+    }
+
     [Fact]
     public void WithoutARecordingThereIsNoSession()
     {
@@ -103,15 +126,15 @@ public sealed class LiveMatchTests : IDisposable
     }
 
     private MatchReport Play(TableCamera camera, int goalsToWin = 10, double maxMinutes = 15, string? video = null,
-        CancellationToken stop = default)
+        bool record = false, CancellationToken stop = default)
     {
         // Room for the few frames the camera may be ahead, so none is dropped however the threads run.
-        var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, _configs.Calibration);
+        var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, record, RecordQueueLength: 1000, _configs.Calibration);
         return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, _detector, _folder, video, stop);
     }
 
     /// <summary>120 fps by its timestamps, but as fast as the detector takes the frames.</summary>
-    private sealed class TableCamera(ScoringBall detector, int count = 3000, Exception? failure = null) : IFrameSource
+    private sealed class TableCamera(ScoringBall detector, int count = 3000, Exception? failure = null, bool jpeg = false) : IFrameSource
     {
         public double Fps => 120;
         public int Width => 800;
@@ -121,10 +144,13 @@ public sealed class LiveMatchTests : IDisposable
 
         public IEnumerable<VideoFrame> ReadFrames()
         {
+            using var picture = new Mat(64, 64, MatType.CV_8UC3, Scalar.All(90));
+            Cv2.ImEncode(".jpg", picture, out var bytes);
             for (var i = 0; i < count; i++)
             {
                 SpinWait.SpinUntil(() => i / Stride - detector.Detected < 4, TimeSpan.FromSeconds(1));
-                yield return new VideoFrame(i, TimeSpan.FromSeconds(i / Fps), new Mat(1, 1, MatType.CV_8UC3));
+                yield return new VideoFrame(i, TimeSpan.FromSeconds(i / Fps), new Mat(1, 1, MatType.CV_8UC3),
+                    Jpeg: jpeg ? Mat.FromPixelData(1, bytes.Length, MatType.CV_8UC1, bytes).Clone() : null);
             }
             if (failure is not null) throw failure;
         }

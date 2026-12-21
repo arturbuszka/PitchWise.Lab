@@ -324,7 +324,9 @@ Do tego czasu dane zbieramy na stole testowym.
     - [x] 6.2e-1 `MatchRecorder`: surowe JPEG-i z kamery (`VideoFrame.Jpeg`) trafiają przez ffmpeg do AVI bez ponownego
       kodowania, w osobnym wątku. `RecordingClock` trzyma klatkę na miejscu jej czasu (tolerancja 0,75 klatki, bo
       zwykłe zaokrąglenie przy drganiach znaczników gubiło 3,7% klatek). AVI 4,9 GB czyta się i przewija co do klatki.
-    - [ ] 6.2e-2 Nagrywanie w Host: klucz `record`, `session.json`, awaria zapisu nie przerywa meczu.
+    - [x] 6.2e-2 Nagrywanie w Host: klucze `record` i `recordQueueLength`, `session.json` wskazuje `match.avi`, awaria
+      zapisu nie przerywa meczu, a bez ffmpeg Host nie startuje. Na A i B te same gole na żywo i offline z `match.avi`,
+      5 min na kamerze z rozjazdem czasu ok. 1 ms (`live.md`).
     - [ ] 6.2e-3 Odtwarzacz w App przy stride 2.
   - [ ] 6.2f Mecz na żywo na kamerze: lista, porównanie z offline, opóźnienie.
 - [ ] **6.3 Tablica wyników na TV**

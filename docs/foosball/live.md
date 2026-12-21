@@ -119,6 +119,38 @@ swojego PTS, dekodowanie przez `imdecode`. Służy do powtarzalnych prób, a na 
   strzela w pierwszej ćwierci sekundy.
 - Cały mecz na kamerze, z grą, jest do sprawdzenia w 6.2f.
 
+## Nagranie meczu (krok 6.2e)
+
+Przy `record` true mecz zostawia `match.avi`: każda klatka kamery (120 fps, także te pomijane przez stride), ok. 1 GB na
+minutę. `MatchRecorder` przekazuje JPEG-i z kamery do ffmpeg bez ponownego kodowania (kodowanie w OpenCV to ok. 25 ms
+na klatkę).
+
+- **Czas.** `t` w `world_state.jsonl` to pozycja w `match.avi`, z błędem do 0,75 klatki (6 ms). `RecordingClock` powtarza
+  poprzednią klatkę w miejscu zgubionej i co ok. 12 s jedną pomija, bo zegar kamery jest o 0,07% szybszy.
+  Numer klatki `f` to numer z kamery, a nie pozycja w nagraniu.
+- **Awaria zapisu.** Mecz trwa dalej, w logu jest ostrzeżenie, a `session.json` nie wskazuje `match.avi` (przy kamerze
+  nie powstaje wcale, przy `--video` wskazuje odtwarzane nagranie).
+- **Brak ffmpeg** (albo `setsid`): Host nie startuje. ffmpeg działa w osobnej sesji, więc Ctrl+C nie ucina nagrania.
+
+Pomiary (2026-12-19, stride 2, kolejka 1, laptop z GTX 1660 Ti):
+
+| Źródło | Nagrywanie | Opóźnienie p50 / p99 / maks. | Zgubione przez kamerę | Powtórzone / pominięte |
+|---|---|---|---|---|
+| nagranie A, 45 s | tak | 26 / 62 / 101 ms | – | 0 / 3 |
+| nagranie B, 40 s | tak | 26 / 61 / 104 ms | – | 0 / 3 |
+| nagranie B, 40 s | nie | 24 / 29 / 81 ms | – | – |
+| kamera, 5 min | tak | 32 / 62 / 87 ms | 129 z ok. 35 700 | 128 / 22 |
+| kamera, 5 min | nie | 31 / 36 / 88 ms | 0 z 35 726 | – |
+| kamera, 5 min | tak | 32 / 36 / 88 ms | 1 z 35 726 | 2 / 24 |
+
+- Zapis nie zgubił żadnej klatki. Analiza zgubiła najwyżej 3 na mecz.
+- Gole z A i B są te same co bez nagrywania. Każda klatka `match.avi` jest identyczna z klatką źródła i leży najwyżej
+  6 ms od jej czasu. Analiza offline `match.avi` daje te same gole, w czasach różnych o najwyżej 13 ms. Na A różni się
+  jeden słaby strzał: na żywo 44,2 s, offline 24,3 s.
+- Plik 4,8 GB z kamery czyta się i przewija do ostatniej klatki, a rozjazd czasu po 5 min to ok. 1 ms.
+- **Niewyjaśnione:** w pierwszej próbie na kamerze zginęło 129 klatek, prawie wszystkie między 180. a 260. sekundą. W drugiej
+  próbie z nagrywaniem to się nie powtórzyło. Do obserwacji w 6.2f.
+
 ## Do powtórzenia z kamerą
 
 - fps i opóźnienie na prawdziwej kamerze nad oświetlonym stołem (6.2f);

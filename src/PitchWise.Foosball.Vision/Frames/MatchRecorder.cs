@@ -125,7 +125,8 @@ public sealed class MatchRecorder : IDisposable
         }
         catch (Exception e)
         {
-            _error ??= e.Message;
+            // Which error a dead ffmpeg gives depends on how .NET made the pipe, and its text alone misleads.
+            _error ??= $"ffmpeg stopped taking frames ({e.Message})";
         }
     }
 

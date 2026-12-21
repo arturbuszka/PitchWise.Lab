@@ -44,6 +44,12 @@ public sealed class LiveFrameSource : IFrameSource
     public int Height => _inner.Height;
     public long? FrameCount => null;
 
+    /// <summary>
+    /// Gets every frame of the camera, also those the stride leaves out, for the recording of the match. Called on the
+    /// camera thread, so it must be quick and must not throw; the frame is only valid during the call. Set before <see cref="ReadFrames"/>.
+    /// </summary>
+    public Action<VideoFrame>? OnFrame { get; set; }
+
     /// <summary>Frames the camera gave.</summary>
     public long Received => Interlocked.Read(ref _received);
 
@@ -96,10 +102,15 @@ public sealed class LiveFrameSource : IFrameSource
             {
                 var frame = given.CapturedAt is null ? given with { CapturedAt = VideoFrame.MonotonicNow } : given;
                 Interlocked.Increment(ref _received);
-                if (_stopping || frame.Index % _stride != 0)
+                if (_stopping)
                 {
                     frame.Dispose();
-                    if (_stopping) break;
+                    break;
+                }
+                OnFrame?.Invoke(frame);
+                if (frame.Index % _stride != 0)
+                {
+                    frame.Dispose();
                     continue;
                 }
                 lock (_lock)
