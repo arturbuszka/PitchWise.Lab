@@ -17,6 +17,7 @@ public sealed class FoosballFrameRenderer : IFrameRenderer, IDisposable
     private readonly VideoCapture _capture;
     private readonly FoosballOverlay _overlay;
     private int _next; // index the next sequential Read returns
+    private double _shownSeconds;
 
     private FoosballFrameRenderer(VideoCapture capture, FoosballSession session)
     {
@@ -24,6 +25,12 @@ public sealed class FoosballFrameRenderer : IFrameRenderer, IDisposable
         Session = session;
         _overlay = new FoosballOverlay(session);
         Fps = capture.Fps;
+        // Frames of the video, not observations: at stride 2 (a live match) there is one observation for two frames,
+        // and a live match numbers its observations by camera frame, not by place in the recording. Time works for both.
+        var observations = session.Observations;
+        var analysed = observations.Count == 0 ? 0 : (int)Math.Round(observations[^1].TimestampSeconds * Fps) + 1;
+        var inVideo = (int)capture.Get(VideoCaptureProperties.FrameCount);
+        FrameCount = inVideo > 0 ? Math.Min(analysed, inVideo) : analysed;
     }
 
     /// <summary>Opens a <c>foosball analyze</c> folder and the recording it points to.</summary>
@@ -52,8 +59,11 @@ public sealed class FoosballFrameRenderer : IFrameRenderer, IDisposable
     /// <summary>Set from the UI thread, read by the loop's; a torn read costs one frame drawn with the old toggles.</summary>
     public FoosballOverlayOptions Options { get; set; } = new();
 
-    /// <summary>Only the analysed part: past it there is nothing to draw.</summary>
-    public int FrameCount => Session.Observations.Count;
+    /// <summary>Frames of the recording up to the last observation: past it there is nothing to draw.</summary>
+    public int FrameCount { get; }
+
+    /// <summary>Time in the recording of the frame drawn last, from its own timestamp; 0 before the first.</summary>
+    public double ShownSeconds => Volatile.Read(ref _shownSeconds);
 
     public double Fps { get; }
 
@@ -64,7 +74,9 @@ public sealed class FoosballFrameRenderer : IFrameRenderer, IDisposable
         if (!_capture.Read(destination) || destination.Empty()) return false;
         _next = index + 1;
 
-        var shown = Session.IndexAt(TimeSpan.FromMilliseconds(_capture.Get(VideoCaptureProperties.PosMsec)));
+        var time = TimeSpan.FromMilliseconds(_capture.Get(VideoCaptureProperties.PosMsec));
+        Volatile.Write(ref _shownSeconds, time.TotalSeconds);
+        var shown = Session.IndexAt(time);
         _overlay.Draw(destination, shown, Options);
         return true;
     }

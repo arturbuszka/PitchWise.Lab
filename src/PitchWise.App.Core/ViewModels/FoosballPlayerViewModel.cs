@@ -33,6 +33,7 @@ public sealed partial class FoosballPlayerViewModel : ViewModelBase, IDisposable
                 _updatingFromLoop = true;
                 CurrentFrame = frame.Index;
                 _updatingFromLoop = false;
+                OnPropertyChanged(nameof(PositionText)); // also when the index stays, e.g. after a redraw
             });
         });
     }
@@ -83,16 +84,12 @@ public sealed partial class FoosballPlayerViewModel : ViewModelBase, IDisposable
                $"ball on own half {Percent(l.HalfShare)} / {Percent(r.HalfShare)}";
     }
 
-    /// <summary>Match time from the recording, not frame / fps: phone video does not keep even spacing.</summary>
-    public string PositionText
-    {
-        get
-        {
-            var observations = _renderer.Session.Observations;
-            var seconds = CurrentFrame < observations.Count ? observations[CurrentFrame].TimestampSeconds : 0;
-            return $"{TimeSpan.FromSeconds(seconds):mm\\:ss\\.fff}  ·  frame {CurrentFrame + 1}/{FrameCount}";
-        }
-    }
+    /// <summary>
+    /// Match time of the frame shown, from its timestamp in the recording, not frame / fps: phone video does not keep
+    /// even spacing. While a seek is under way, the time is still the previous frame's.
+    /// </summary>
+    public string PositionText =>
+        $"{TimeSpan.FromSeconds(_renderer.ShownSeconds):mm\\:ss\\.fff}  ·  frame {CurrentFrame + 1}/{FrameCount}";
 
     public void ShowFirstFrame()
     {
