@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using OpenCvSharp;
 
 namespace PitchWise.Foosball.Vision.Frames;
@@ -85,7 +86,9 @@ public sealed class CameraFrameSource : IFrameSource
             var driver = _capture.Get(VideoCaptureProperties.PosMsec);
             var now = driver > 0 ? driver : VideoFrame.MonotonicNow.TotalMilliseconds;
             origin ??= now;
+            var decoding = Stopwatch.GetTimestamp();
             var image = _jpeg ? Cv2.ImDecode(read, ImreadModes.Color) : read;
+            double? decodeMs = _jpeg ? Stopwatch.GetElapsedTime(decoding).TotalMilliseconds : null;
             if (image.Empty())
             {
                 image.Dispose();
@@ -93,7 +96,7 @@ public sealed class CameraFrameSource : IFrameSource
                 throw new IOException($"Camera {Device}: frame {index} is not a readable JPEG");
             }
             yield return new VideoFrame(index, TimeSpan.FromMilliseconds(now - origin.Value), image,
-                TimeSpan.FromMilliseconds(now), _jpeg ? read : null);
+                TimeSpan.FromMilliseconds(now), _jpeg ? read : null, decodeMs);
         }
     }
 

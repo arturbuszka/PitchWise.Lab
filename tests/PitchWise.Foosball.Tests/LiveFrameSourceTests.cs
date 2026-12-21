@@ -11,7 +11,7 @@ public sealed class LiveFrameSourceTests
     public void TakesEveryNthFrameWithItsIndexAndTime()
     {
         var camera = new FakeCamera(count: 20);
-        using var live = new LiveFrameSource(camera, stride: 4, queueLength: 100);
+        using var live = new LiveFrameSource(camera, stride: 4, queueLength: 100, gapPeriods: 1.5);
 
         var frames = live.ReadFrames().ToList();
 
@@ -27,7 +27,7 @@ public sealed class LiveFrameSourceTests
     public void OnFrameGetsAlsoTheFramesTheStrideLeavesOut()
     {
         var seen = new List<long>();
-        using var live = new LiveFrameSource(new FakeCamera(count: 10), stride: 4, queueLength: 1)
+        using var live = new LiveFrameSource(new FakeCamera(count: 10), stride: 4, queueLength: 1, gapPeriods: 1.5)
         {
             OnFrame = f =>
             {
@@ -42,10 +42,39 @@ public sealed class LiveFrameSourceTests
     }
 
     [Fact]
+    public void ReportsFramesTheCameraLostDecodingAndArrival()
+    {
+        // Frames 130 and 131 never come: a gap of 3 periods at 1.05 s. Captured 5 ms before the camera thread gets them.
+        var camera = new FakeCamera(count: 300, skip: i => i is 130 or 131, decodeMs: 3,
+            capturedAt: _ => VideoFrame.MonotonicNow - TimeSpan.FromMilliseconds(5));
+        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 1000, gapPeriods: 1.5);
+
+        live.ReadFrames().ToList().ForEach(f => f.Dispose());
+        var report = live.CameraReport();
+
+        Assert.Equal((298L, 2L), (report.Frames, report.Dropped));
+        Assert.Equal(new Dictionary<int, long> { [1] = 2 }, report.DroppedAt);
+        Assert.Equal(new Spread(3, 3, 3), report.Decode);
+        Assert.InRange(report.Arrival!.P50, 5, 50);
+    }
+
+    [Fact]
+    public void WithoutMeasuresTheReportHasNoSpreads()
+    {
+        using var live = new LiveFrameSource(new FakeCamera(count: 3), stride: 1, queueLength: 10, gapPeriods: 1.5);
+
+        live.ReadFrames().ToList().ForEach(f => f.Dispose());
+
+        var report = live.CameraReport();
+        Assert.Equal((3L, 0L, (Spread?)null, (Spread?)null), (report.Frames, report.Dropped, report.Decode, report.Arrival));
+        Assert.Empty(report.DroppedAt);
+    }
+
+    [Fact]
     public void KeepsTheCameraCaptureTimeAndStampsArrivalWhenThereIsNone()
     {
-        using var stamped = new LiveFrameSource(new FakeCamera(count: 3, capturedAt: i => TimeSpan.FromSeconds(100 + i)), 1, 10);
-        using var unstamped = new LiveFrameSource(new FakeCamera(count: 3), 1, 10);
+        using var stamped = new LiveFrameSource(new FakeCamera(count: 3, capturedAt: i => TimeSpan.FromSeconds(100 + i)), 1, 10, gapPeriods: 1.5);
+        using var unstamped = new LiveFrameSource(new FakeCamera(count: 3), 1, 10, gapPeriods: 1.5);
 
         var fromCamera = stamped.ReadFrames().ToList();
         var before = VideoFrame.MonotonicNow;
@@ -61,7 +90,7 @@ public sealed class LiveFrameSourceTests
     public void ASlowReaderGetsTheNewestFramesAndTheOldestAreDropped()
     {
         var camera = new FakeCamera(count: 100);
-        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 3);
+        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 3, gapPeriods: 1.5);
         using var frames = live.ReadFrames().GetEnumerator();
 
         // The first frame starts the camera; which one it is depends on the threads.
@@ -84,7 +113,7 @@ public sealed class LiveFrameSourceTests
     public void ACameraErrorComesAfterTheFramesBeforeIt()
     {
         var camera = new FakeCamera(count: 5, failure: new IOException("unplugged"));
-        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 100);
+        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 100, gapPeriods: 1.5);
         var indices = new List<long>();
 
         var error = Assert.Throws<IOException>(() =>
@@ -104,7 +133,7 @@ public sealed class LiveFrameSourceTests
     public async Task DisposeEndsAWaitingReaderAndGivesBackEverything()
     {
         var camera = new FakeCamera(count: -1, interval: TimeSpan.FromMilliseconds(1));
-        var live = new LiveFrameSource(camera, stride: 2, queueLength: 2);
+        var live = new LiveFrameSource(camera, stride: 2, queueLength: 2, gapPeriods: 1.5);
         var read = 0;
         var reader = Task.Run(() =>
         {
@@ -129,7 +158,7 @@ public sealed class LiveFrameSourceTests
     public async Task StopGivesTheQueuedFramesAndEndsWithoutAnError()
     {
         var camera = new FakeCamera(count: -1, interval: TimeSpan.FromMilliseconds(1));
-        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 3);
+        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 3, gapPeriods: 1.5);
         using var frames = live.ReadFrames().GetEnumerator();
         Assert.True(SpinWait.SpinUntil(() => live.Dropped > 0, Timeout)); // the queue is full
 
@@ -152,7 +181,7 @@ public sealed class LiveFrameSourceTests
     {
         using var release = new ManualResetEventSlim();
         var camera = new FakeCamera(count: 1, failure: new IOException("unplugged"), beforeEnd: release.Wait);
-        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 1);
+        using var live = new LiveFrameSource(camera, stride: 1, queueLength: 1, gapPeriods: 1.5);
 
         await Task.Run(() =>
         {
@@ -168,10 +197,17 @@ public sealed class LiveFrameSourceTests
     [Fact]
     public void ReadsOnlyOnce()
     {
-        using var live = new LiveFrameSource(new FakeCamera(count: 1), stride: 1, queueLength: 1);
+        using var live = new LiveFrameSource(new FakeCamera(count: 1), stride: 1, queueLength: 1, gapPeriods: 1.5);
         live.ReadFrames().ToList().ForEach(f => f.Dispose());
 
         Assert.Throws<InvalidOperationException>(() => live.ReadFrames());
+    }
+
+    [Fact]
+    public void RejectsAGapOfAPeriodOrLess()
+    {
+        using var camera = new FakeCamera(count: 1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LiveFrameSource(camera, 1, 1, gapPeriods: 1));
     }
 
     [Theory]
@@ -180,7 +216,7 @@ public sealed class LiveFrameSourceTests
     public void RejectsAStrideOrQueueBelowOne(int stride, int queueLength)
     {
         using var camera = new FakeCamera(count: 1);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new LiveFrameSource(camera, stride, queueLength));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LiveFrameSource(camera, stride, queueLength, gapPeriods: 1.5));
     }
 
     /// <summary>
@@ -188,7 +224,8 @@ public sealed class LiveFrameSourceTests
     /// Frames carry the capture time <paramref name="capturedAt"/> gives for their index, none without it.
     /// </summary>
     private sealed class FakeCamera(int count, TimeSpan interval = default, Exception? failure = null,
-        Func<long, TimeSpan>? capturedAt = null, Action? beforeEnd = null) : IFrameSource
+        Func<long, TimeSpan>? capturedAt = null, Action? beforeEnd = null, Func<long, bool>? skip = null,
+        double? decodeMs = null) : IFrameSource
     {
         private readonly List<Mat> _made = [];
 
@@ -207,10 +244,11 @@ public sealed class LiveFrameSourceTests
         {
             for (long i = 0; count < 0 || i < count; i++)
             {
+                if (skip?.Invoke(i) == true) continue;
                 if (interval > TimeSpan.Zero) Thread.Sleep(interval);
                 var image = new Mat(2, 2, MatType.CV_8UC1);
                 lock (_made) _made.Add(image);
-                yield return new VideoFrame(i, TimeSpan.FromMilliseconds(i * 8), image, capturedAt?.Invoke(i));
+                yield return new VideoFrame(i, TimeSpan.FromMilliseconds(i * 8), image, capturedAt?.Invoke(i), DecodeMs: decodeMs);
             }
             beforeEnd?.Invoke();
             if (failure is not null) throw failure;

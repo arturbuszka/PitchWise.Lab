@@ -105,7 +105,7 @@ public sealed class FoosballAnalysisTests : IDisposable
         var worldState = Path.Combine(_dir, "live.jsonl");
 
         // A queue for every frame, so none is dropped however the threads run.
-        using (var source = new LiveFrameSource(new VideoFileFrameSource(_video), stride: 2, queueLength: Frames))
+        using (var source = new LiveFrameSource(new VideoFileFrameSource(_video), stride: 2, queueLength: Frames, gapPeriods: 1.5))
             FoosballAnalysis.Run(source, null, worldState, _configs, new MovingBall(), stride: 2, readAhead: 1);
 
         Assert.Equal(File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile)), File.ReadAllLines(worldState));
@@ -117,7 +117,7 @@ public sealed class FoosballAnalysisTests : IDisposable
         var worldState = Path.Combine(_dir, "observed.jsonl");
         var observed = new List<(FrameObservation Observation, TimeSpan? CapturedAt)>();
 
-        using (var source = new LiveFrameSource(new VideoFileFrameSource(_video), stride: 2, queueLength: Frames))
+        using (var source = new LiveFrameSource(new VideoFileFrameSource(_video), stride: 2, queueLength: Frames, gapPeriods: 1.5))
             FoosballAnalysis.Run(source, null, worldState, _configs, new MovingBall(), stride: 2, readAhead: 1,
                 onObservation: (observation, capturedAt) => observed.Add((observation, capturedAt)));
 

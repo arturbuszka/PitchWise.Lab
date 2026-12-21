@@ -7,14 +7,12 @@ namespace PitchWise.Foosball.Host;
 
 public enum MatchEnd { GoalsReached, TimeUp, Stopped, SourceEnded }
 
-/// <summary>From a frame's capture to its shots and goals being counted, in milliseconds.</summary>
-public sealed record Latency(double P50, double P99, double Max);
-
 /// <param name="Dropped">Frames left out because the analysis was behind.</param>
-/// <param name="Latency">Null without a single frame.</param>
+/// <param name="Latency">From a frame's capture to its shots and goals being counted; null without a single frame.</param>
 /// <param name="Recording">Null when the match was not recorded.</param>
-public sealed record MatchReport(MatchEnd End, FoosballResult Result, AnalysisSummary Summary, long Dropped, Latency? Latency,
-    RecordingReport? Recording);
+/// <param name="Camera">How the camera and its thread kept up.</param>
+public sealed record MatchReport(MatchEnd End, FoosballResult Result, AnalysisSummary Summary, long Dropped, Spread? Latency,
+    RecordingReport? Recording, CameraReport Camera);
 
 /// <summary>Plays one match from a camera: counts it as it runs, ends it by the rules of <see cref="LiveOptions"/> and writes its folder.</summary>
 public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILogger logger)
@@ -24,13 +22,14 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
     /// <c>result.json</c> and <c>world_state.jsonl</c> cover the same frames.
     /// </summary>
     /// <param name="camera">Disposed at the end.</param>
+    /// <param name="gapPeriods">From <c>camera.json</c>: a longer gap between camera frames holds lost ones.</param>
     /// <param name="folder">Laid out as by <c>foosball analyze</c>, without <c>render.mp4</c>, with <c>match.avi</c> when recording.</param>
     /// <param name="video">The recording played instead of the camera, for <c>session.json</c> when the match itself has none; null for the camera.</param>
     /// <param name="stop">Ends the match early; it is still saved.</param>
     /// <exception cref="IOException">The camera failed. <c>world_state.jsonl</c> stays, up to that moment.</exception>
-    public MatchReport Play(IFrameSource camera, IFoosballDetector detector, string folder, string? video, CancellationToken stop)
+    public MatchReport Play(IFrameSource camera, double gapPeriods, IFoosballDetector detector, string folder, string? video, CancellationToken stop)
     {
-        using var source = new LiveFrameSource(camera, options.Stride, options.QueueLength);
+        using var source = new LiveFrameSource(camera, options.Stride, options.QueueLength, gapPeriods);
         var table = TableModel.Load(configs.Table);
         var match = new FoosballMatch(FoosballEngineConfig.Load(configs.Engine, table), table, ShotOptions.Load(configs.Rules),
             GoalOptions.Load(configs.Rules), HeatmapOptions.Load(configs.Rules), TrackerOptions.Load(configs.Tracker).Speed);
@@ -69,7 +68,8 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
         // A broken recording is not worth opening with the match, so then there is no session.json.
         FoosballAnalysis.SaveFolder(folder, configs, result, recorded is { Error: null } ? recording : video);
         return new MatchReport(end ?? (stop.IsCancellationRequested ? MatchEnd.Stopped : MatchEnd.SourceEnded),
-            result, summary, source.Dropped, Summarise(delays), recorded);
+            result, summary, source.Dropped, Spread.Of(delays), recorded,
+            source.CameraReport());
     }
 
     private void Log(MatchUpdate update, Score score)
@@ -79,12 +79,5 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
         foreach (var g in update.Goals)
             logger.LogInformation("{Seconds:F2} s: GOAL {Side} {Rod}, score {Left}:{Right}", g.Seconds, g.Side,
                 g.Rod?.ToString() ?? "(author unknown)", score.Left, score.Right);
-    }
-
-    private static Latency? Summarise(List<double> delays)
-    {
-        if (delays.Count == 0) return null;
-        delays.Sort();
-        return new Latency(delays[(int)(0.5 * (delays.Count - 1))], delays[(int)(0.99 * (delays.Count - 1))], delays[^1]);
     }
 }

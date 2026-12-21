@@ -25,12 +25,23 @@ public sealed class LiveFrameSource : IFrameSource
     private bool _finished;
     private Exception? _error;
     private long _received, _taken, _dropped;
+    private readonly double _gapPeriods;
+    // Camera statistics: written by the camera thread, read by CameraReport from any.
+    private readonly object _statsLock = new();
+    private readonly List<double> _decodeMs = [], _arrivalMs = [];
+    private readonly SortedDictionary<int, long> _cameraDroppedAt = [];
+    private long _cameraDropped;
+    private TimeSpan? _lastTimestamp;
 
     /// <param name="inner">The camera. This source owns it and disposes it.</param>
     /// <param name="stride">Take every Nth frame of <paramref name="inner"/>, by its index.</param>
     /// <param name="queueLength">Frames waiting for the analysis at most; beyond that the oldest is dropped.</param>
-    public LiveFrameSource(IFrameSource inner, int stride, int queueLength)
+    /// <param name="gapPeriods">A gap between camera timestamps longer than this many frame periods holds frames the
+    /// camera lost: <c>gapPeriods</c> in the <c>stability</c> section of <c>camera.json</c>.</param>
+    public LiveFrameSource(IFrameSource inner, int stride, int queueLength, double gapPeriods)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(gapPeriods, 1);
+        _gapPeriods = gapPeriods;
         ArgumentOutOfRangeException.ThrowIfLessThan(stride, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(queueLength, 1);
         _inner = inner;
@@ -58,6 +69,14 @@ public sealed class LiveFrameSource : IFrameSource
 
     /// <summary>Taken frames dropped because the analysis was behind.</summary>
     public long Dropped => Interlocked.Read(ref _dropped);
+
+    /// <summary>How the camera kept up so far; any time, also while it runs.</summary>
+    public CameraReport CameraReport()
+    {
+        lock (_statsLock)
+            return new CameraReport(Received, _cameraDropped, new SortedDictionary<int, long>(_cameraDroppedAt),
+                Spread.Of([.. _decodeMs]), Spread.Of([.. _arrivalMs]));
+    }
 
     /// <summary>
     /// Starts reading the camera and gives its frames until it ends, or until <see cref="Stop"/> or <see cref="Dispose"/>. An error
@@ -100,6 +119,7 @@ public sealed class LiveFrameSource : IFrameSource
         {
             foreach (var given in _inner.ReadFrames())
             {
+                Measure(given);
                 var frame = given.CapturedAt is null ? given with { CapturedAt = VideoFrame.MonotonicNow } : given;
                 Interlocked.Increment(ref _received);
                 if (_stopping)
@@ -142,6 +162,28 @@ public sealed class LiveFrameSource : IFrameSource
                 _finished = true;
                 Monitor.PulseAll(_lock);
             }
+        }
+    }
+
+    private void Measure(VideoFrame frame)
+    {
+        var now = VideoFrame.MonotonicNow;
+        lock (_statsLock)
+        {
+            if (frame.DecodeMs is { } decode) _decodeMs.Add(decode);
+            if (frame.CapturedAt is { } at) _arrivalMs.Add((now - at).TotalMilliseconds);
+            if (_lastTimestamp is { } last)
+            {
+                var periods = (frame.Timestamp - last).TotalSeconds * Fps;
+                if (periods > _gapPeriods)
+                {
+                    var lost = Math.Max(1, (long)Math.Round(periods) - 1);
+                    _cameraDropped += lost;
+                    var second = (int)frame.Timestamp.TotalSeconds;
+                    _cameraDroppedAt[second] = _cameraDroppedAt.GetValueOrDefault(second) + lost;
+                }
+            }
+            _lastTimestamp = frame.Timestamp;
         }
     }
 

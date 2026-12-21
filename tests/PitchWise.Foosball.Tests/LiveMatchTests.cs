@@ -40,6 +40,8 @@ public sealed class LiveMatchTests : IDisposable
         Assert.InRange(report.Result.DurationSeconds, 3.5, 4.5); // the second goal, not the camera's end
         Assert.True(camera.Disposed);
         Assert.NotNull(report.Latency);
+        Assert.Equal(0, report.Camera.Dropped);
+        Assert.InRange(report.Camera.Frames, 480, 600); // up to the second goal, and the few the camera is ahead
     }
 
     [Fact]
@@ -130,7 +132,7 @@ public sealed class LiveMatchTests : IDisposable
     {
         // Room for the few frames the camera may be ahead, so none is dropped however the threads run.
         var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, record, RecordQueueLength: 1000, _configs.Calibration);
-        return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, _detector, _folder, video, stop);
+        return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, 1.5, _detector, _folder, video, stop);
     }
 
     /// <summary>120 fps by its timestamps, but as fast as the detector takes the frames.</summary>

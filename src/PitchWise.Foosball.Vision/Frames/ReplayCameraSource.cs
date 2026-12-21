@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using OpenCvSharp;
 
 namespace PitchWise.Foosball.Vision.Frames;
@@ -66,14 +67,16 @@ public sealed class ReplayCameraSource : IFrameSource
             // Sleep cuts to whole milliseconds, which would give the frame before its time.
             if (wait > TimeSpan.Zero) Thread.Sleep((int)Math.Ceiling(wait.TotalMilliseconds));
 
+            var decoding = Stopwatch.GetTimestamp();
             var image = Cv2.ImDecode(packet, ImreadModes.Color);
+            var decodeMs = Stopwatch.GetElapsedTime(decoding).TotalMilliseconds;
             if (image.Empty())
             {
                 image.Dispose();
                 packet.Dispose();
                 throw new InvalidDataException($"Frame {index} of the recording is not a readable JPEG");
             }
-            yield return new VideoFrame(index, timestamp, image, capturedAt, packet);
+            yield return new VideoFrame(index, timestamp, image, capturedAt, packet, decodeMs);
         }
     }
 

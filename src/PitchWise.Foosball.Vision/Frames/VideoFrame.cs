@@ -11,7 +11,9 @@ namespace PitchWise.Foosball.Vision.Frames;
 /// how late the analysis is; null for a recording.</param>
 /// <param name="Jpeg">The picture as the camera sent it, one row of bytes, so a match can be recorded without
 /// encoding it again; null from a source that has none.</param>
-public sealed record VideoFrame(long Index, TimeSpan Timestamp, Mat Image, TimeSpan? CapturedAt = null, Mat? Jpeg = null) : IDisposable
+/// <param name="DecodeMs">How long decoding <paramref name="Jpeg"/> into <paramref name="Image"/> took; null when not measured.</param>
+public sealed record VideoFrame(long Index, TimeSpan Timestamp, Mat Image, TimeSpan? CapturedAt = null, Mat? Jpeg = null,
+    double? DecodeMs = null) : IDisposable
 {
     /// <summary>
     /// Now on the monotonic clock: <see cref="Stopwatch"/>'s, which on Linux is <c>CLOCK_MONOTONIC</c>, the clock
