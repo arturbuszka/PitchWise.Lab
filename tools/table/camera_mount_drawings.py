@@ -25,14 +25,16 @@ BEAM = 50
 GAP = 35                                    # saddle underside to plate, nominal
 SADDLE_L, FLOOR, CHEEK, CHEEK_H = 100, 8, 5, 35
 SADDLE_W = BEAM + 1 + 2 * CHEEK             # 61
-PLATE_L, PLATE_W, PLATE_T, OPENING = 100, 72, 6, 36
+PLATE_L, PLATE_W, PLATE_T, OPENING = 100, 72, 7, 33
 CASE, CASE_H, CASE_W = 44, 26, 72           # body, height, width over the screw columns
 PCB, PCB_T, PCB_Z, HOLES = 38, 1.6, 16.5, 34
 STUDS = [(38, 0), (-38, 18), (-38, -18)]
 EAR_Y, PIN_X, YAW = 28, 9, 8
-KNOB_D, KNOB_H = 16, 8
-FILAMENT_G = 200                            # solid volume of the STLs × 1.27 g/cm3
-PITCH = 0.7                                 # M4
+KNOB_D, KNOB_H = 18, 9                      # M5 knob; the M4 one is 16 x 8
+KNOB4_D, KNOB4_H = 16, 8
+WASHER = 14
+FILAMENT_G = 220                            # solid volume of the STLs × 1.27 g/cm3
+PITCH = 0.8                                 # M5
 P_TOP = -GAP
 P_BOT = P_TOP - PLATE_T
 C_BOT = P_BOT - CASE_H
@@ -40,7 +42,7 @@ PCB_FRONT = C_BOT + PCB_Z
 LENS = PCB_FRONT - 23.7
 SLOT_Z = (FLOOR + 10, FLOOR + 26)
 
-WOOD, BLUE, ORANGE, GREY = "#e8d29a", "#8fb4d6", "#f5b95f", "#9a9a9a"
+WOOD, BLUE, ORANGE, GREY, PURPLE = "#e8d29a", "#8fb4d6", "#f5b95f", "#9a9a9a", "#b493d6"
 RED, GREEN, STEEL = "#d9415a", "#5fa86a", "#d5d9dc"
 
 PARTS = {
@@ -50,14 +52,17 @@ PARTS = {
            "gniazda na nakrętki do góry"),
     "P3": ("DRUK", "obudowa kamery", "PETG, obudowa.stl", f"{CASE}×{CASE_W}×{CASE_H + 3}", 1,
            "przodem (otwór Ø17) do stołu; drukować jako pierwszą i przymierzyć kamerę"),
-    "P4": ("DRUK", "pokrętło", "PETG, pokretlo.stl", f"Ø{KNOB_D}×{KNOB_H}", 5, "3 na nakrętki (regulacja), 2 na łby K2"),
-    "K1": ("ZAKUP", "śruba M4×60, łeb sześciokątny", "stal, pełny gwint (DIN 933)", "M4×60", 3, "regulacja: wisi w P1, łeb od góry"),
-    "K2": ("ZAKUP", "śruba M4×40, łeb sześciokątny", "stal, pełny gwint (DIN 933)", "M4×40", 2, "zdejmowanie kamery: P4 + P3 + P2"),
-    "K3": ("ZAKUP", "nakrętka M4", "stal (DIN 934)", "klucz 7", 11, "3 pod P1, 3 kontrujące nad P2, 3 w P4, 2 w P2"),
-    "K4": ("ZAKUP", "podkładka M4", "stal (DIN 125)", "Ø9", 13, "9 na K1 (pod P1, nad i pod P2) + 4 pod wkręty K6"),
-    "K5": ("ZAKUP", "wkręt M2×8", "stal", "M2×8", 4, "płytka kamery do słupków P3, w pilot Ø1,6"),
-    "K6": ("ZAKUP", "wkręt do drewna 4×25, łeb płaski od spodu", "stal", "4×25", 4, "P1 do belki, po 2 z boku, w fasolkach"),
-    "K7": ("ZAKUP", "opaska zaciskowa", "nylon, szer. do 2,5", "—", 1, "kabel USB do P2"),
+    "P4": ("DRUK", "pokrętło M5", "PETG, pokretlo_m5.stl", f"Ø{KNOB_D}×{KNOB_H}", 3, "z nakrętką K3: regulacja"),
+    "P5": ("DRUK", "pokrętło M4", "PETG, pokretlo_m4.stl", f"Ø{KNOB4_D}×{KNOB4_H}", 2, "na łeb K2: zdejmowanie kamery"),
+    "P6": ("DRUK", "docisk płytki kamery", "PETG, docisk.stl", f"{PCB + 0.6:g}×{PCB + 0.6:g}×{CASE_H - PCB_Z - PCB_T + 0.2:.1f}".replace(".", ","), 1,
+           "zamiast wkrętów M2: 4 kołki Ø1,7 w otwory Ø2 płytki"),
+    "P7": ("DRUK", "podkładka", "PETG, podkladka.stl", f"Ø{WASHER}×2", 7, "3 pod kontry K3 + 4 pod wkręty K5"),
+    "K1": ("ZAKUP", "śruba M5×60, łeb sześciokątny", "stal", "M5×60", 3, "regulacja: łeb w gnieździe P1 — mamy"),
+    "K2": ("ZAKUP", "śruba M4×40, łeb sześciokątny", "stal", "M4×40", 2, "zdejmowanie kamery: P5 + P3 + P2 — mamy"),
+    "K3": ("ZAKUP", "nakrętka M5", "stal", "klucz 8", 6, "3 kontry nad P2 + 3 w P4 — mamy 8"),
+    "K4": ("ZAKUP", "nakrętka M4", "stal", "klucz 7", 2, "w gniazdach na górze P2 — mamy"),
+    "K5": ("ZAKUP", "wkręt do drewna 4×25, łeb płaski od spodu", "stal", "4×25", 4, "P1 do belki, po 2 z boku, w fasolkach"),
+    "K6": ("ZAKUP", "opaska zaciskowa", "nylon, szer. do 2,5", "—", 1, "kabel USB do P2"),
     "C1": ("MAMY", "kamera DECXIN-3081V1", "AR0234, USB-C z tyłu", f"{PCB}×{PCB}", 1, "płytkę można obrócić co 90°"),
 }
 
@@ -82,20 +87,29 @@ def measure(ax, a, b, off, text, vertical=False, gap=1.5):
 
 
 def stud(ax, x, zo=4):
-    """K1 hanging from the saddle floor with its nuts, washers and knob."""
-    top = FLOOR - 3.2
-    rect(ax, x - 2, top - 60, 4, 60, STEEL, 0.5, zo)
-    rect(ax, x - 3.5, top, 7, 2.8, STEEL, 0.6, zo + 1)
-    for z in (-0.8, P_TOP, P_BOT - 0.8):
-        rect(ax, x - 4.5, z, 9, 0.8, "#fff", 0.5, zo + 1)
-    for z in (-4, P_TOP + 0.8):
-        rect(ax, x - 3.5, z, 7, 3.2, STEEL, 0.6, zo + 1)
-    knob(ax, x, P_BOT - 0.8, zo + 1)
-    rect(ax, x - 3.5, P_BOT - 0.8 - KNOB_H, 7, 3.2, STEEL, 0.6, zo + 2)
+    """K1 hanging from the saddle floor by its head, with the lock nut, printed washer and knob."""
+    top = FLOOR - 3.7
+    rect(ax, x - 2.5, top - 60, 5, 60, STEEL, 0.5, zo)
+    rect(ax, x - 4, top, 8, 3.5, STEEL, 0.6, zo + 1)
+    rect(ax, x - WASHER / 2, P_TOP, WASHER, 2, PURPLE, 0.5, zo + 1)
+    rect(ax, x - 4, P_TOP + 2, 8, 4, STEEL, 0.6, zo + 1)
+    knob(ax, x, P_BOT, zo + 1)
+    rect(ax, x - 4, P_BOT - KNOB_H, 8, 4, STEEL, 0.6, zo + 2)
 
 
-def knob(ax, x, top, zo=5):
-    rect(ax, x - KNOB_D / 2, top - KNOB_H, KNOB_D, KNOB_H, RED, 0.7, zo)
+def knob(ax, x, top, zo=5, d=KNOB_D, h=KNOB_H):
+    rect(ax, x - d / 2, top - h, d, h, RED, 0.7, zo)
+
+
+def clamp(ax, zo=6):
+    """P6 between the board back and the plate, drawn in section through the corner posts."""
+    f = PCB_FRONT + PCB_T
+    for sx in (-1, 1):
+        a, b = sorted((sx * 14.75, sx * 19.25))
+        rect(ax, a, f, b - a, P_BOT - f - 1, PURPLE, 0.6, zo)
+        a, b = sorted((sx * OPENING / 2, sx * 19.3))
+        rect(ax, a, P_BOT - 2, b - a, 2, PURPLE, 0.6, zo)
+        rect(ax, sx * HOLES / 2 - 0.85, f - 1.6, 1.7, 1.6, PURPLE, 0.4, zo)
 
 
 def camera(ax, plug=True):
@@ -130,10 +144,11 @@ def section_yz(ax):
         a, b = sorted((s * 8.5, s * 19.5))
         rect(ax, a, C_BOT, b - a, 2.5, GREY, 1, 3)
         rect(ax, s * EAR_Y - 2, C_BOT - 4.8, 4, 40, STEEL, 0.5, 6)
-        knob(ax, s * EAR_Y, C_BOT, 5)
+        knob(ax, s * EAR_Y, C_BOT, 5, KNOB4_D, KNOB4_H)
         rect(ax, s * EAR_Y - 3.5, C_BOT - 4.8 - 2.8, 7, 2.8, STEEL, 0.6, 7)
-        rect(ax, s * EAR_Y - 3.5, P_BOT + 3, 7, 3.2, STEEL, 0.6, 7)
+        rect(ax, s * EAR_Y - 3.5, P_BOT + PLATE_T - 3.4, 7, 3.2, STEEL, 0.6, 7)
     camera(ax)
+    clamp(ax)
 
 
 def assembly_page():
@@ -145,11 +160,12 @@ def assembly_page():
 
     section_yz(ax)
     balloon(ax, "P1", (-28, 2), (-52, 8))
-    balloon(ax, "K6", (30, FLOOR + 18), (52, FLOOR + 30))
+    balloon(ax, "K5", (30, FLOOR + 18), (52, FLOOR + 30))
     balloon(ax, "P2", (-25, P_BOT + 4), (-52, P_TOP + 8))
     balloon(ax, "P3", (-24, C_BOT + 8), (-52, C_BOT + 12))
     balloon(ax, "K2", (EAR_Y, P_TOP + 1), (52, P_TOP + 12))
-    balloon(ax, "P4", (EAR_Y + 6, C_BOT - 4), (52, C_BOT - 10))
+    balloon(ax, "P5", (EAR_Y + 6, C_BOT - 4), (52, C_BOT - 10))
+    balloon(ax, "P6", (-17, P_BOT - 4), (-38, P_TOP + 22))
     balloon(ax, "C1", (4, PCB_FRONT + 1), (0, P_TOP + 12))
     ax.text(22, P_TOP + 24, "wtyk\nUSB-C", fontsize=7, ha="left", va="center")
     measure(ax, FLOOR, LENS, -66, f"{FLOOR - LENS:.0f} od spodu belki do obiektywu", vertical=True)
@@ -169,13 +185,14 @@ def assembly_page():
     rect(ax, -PLATE_L / 2, P_BOT, PLATE_L, PLATE_T, ORANGE, 1, 5)
     rect(ax, -CASE / 2, C_BOT, CASE, CASE_H, GREY, 1, 5)
     rect(ax, -14, C_BOT, 28, CASE_H, "#adadad", 0.8, 6)
-    knob(ax, 0, C_BOT, 6)
+    knob(ax, 0, C_BOT, 6, KNOB4_D, KNOB4_H)
     for p in ax.patches[n_p:]:
         p.set_transform(t)
     balloon(ax, "P1", (dx, 22), (dx - 12, 30))
-    balloon(ax, "K6", (dx - 35, FLOOR + 18), (dx - 66, FLOOR + 18))
+    balloon(ax, "K5", (dx - 35, FLOOR + 18), (dx - 66, FLOOR + 18))
     balloon(ax, "K1", (dx + 38, -18), (dx + 66, -12))
-    balloon(ax, "K3", (dx + 40, P_TOP + 2.4), (dx + 66, P_TOP + 3))
+    balloon(ax, "K3", (dx + 40, P_TOP + 4), (dx + 66, P_TOP + 5))
+    balloon(ax, "P7", (dx + 34, P_TOP + 1), (dx + 66, P_TOP + 17))
     balloon(ax, "P4", (dx + 44, P_BOT - 5), (dx + 66, P_BOT - 12))
     balloon(ax, "P3", (dx - 18, C_BOT + 8), (dx - 60, C_BOT + 4))
     balloon(ax, "P2", (dx - 46, P_BOT + 3), (dx - 66, P_BOT + 12))
@@ -192,7 +209,7 @@ def assembly_page():
     balloon(ax, "P2", (cx + 25, cy + 30), (cx + 30, cy + 52))
     balloon(ax, "K1", (cx + 38, cy), (cx + 64, cy + 10))
     balloon(ax, "K2", (cx, cy - EAR_Y), (cx - 16, cy - 52))
-    balloon(ax, "K7", (cx - 30, cy - 5), (cx - 64, cy - 8))
+    balloon(ax, "K6", (cx - 30, cy - 5), (cx - 64, cy - 8))
     ax.annotate("kołek P3", (cx + PIN_X, cy - EAR_Y), (cx + 26, cy - 46), fontsize=8, arrowprops=dict(arrowstyle="-", lw=0.5))
     measure(ax, cx - 38, cx + 38, cy + 40, "76")
     measure(ax, cy - 18, cy + 18, cx - 54, "36", vertical=True)
@@ -234,9 +251,9 @@ def details_page():
     rect(a1, -20, FLOOR, 40, 10, WOOD, 1, 2)
     rect(a1, -20, P_BOT, 40, PLATE_T, ORANGE, 1, 2)
     stud(a1, 0, 4)
-    for txt, z, zt in (("łeb K1 w gnieździe P1", FLOOR - 1.5, 13), ("K4 + K3: mocno, na stałe", -2.5, -3),
-                       ("K3 + K4: kontra,\nna końcu regulacji", P_TOP + 2.4, P_TOP + 9),
-                       ("K4 + P4 z nakrętką K3:\npokrętło regulacji", P_BOT - 5, P_BOT - 8)):
+    for txt, z, zt in (("łeb K1 w ciasnym gnieździe P1,\nbez nakrętki pod spodem", FLOOR - 1.5, 10),
+                       ("P7 + K3: kontra,\nna końcu regulacji", P_TOP + 4, P_TOP + 11),
+                       ("P4 z nakrętką K3:\npokrętło regulacji", P_BOT - 5, P_BOT - 9)):
         a1.annotate(txt, (4, z), (26, zt), fontsize=8.5, va="center", arrowprops=dict(arrowstyle="-", lw=0.5))
     a1.text(-18, 3, "P1", fontsize=9, fontweight="bold", va="center", zorder=9)
     a1.text(-18, P_BOT + 3, "P2", fontsize=9, fontweight="bold", va="center", zorder=9)
@@ -256,28 +273,27 @@ def details_page():
         rect(a2, a, C_BOT, b - a, 2.5, GREY, 1, 3)
         a, b = sorted((s * 14, s * 19.5))
         rect(a2, a, C_BOT + 2.5, b - a, PCB_Z - 2.5, "#b5b5b5", 0.6, 3)
-        rect(a2, s * HOLES / 2 - 1, PCB_FRONT - 6.4, 2, 8, STEEL, 0.5, 6)
-        rect(a2, s * HOLES / 2 - 2, PCB_FRONT + PCB_T, 4, 1.4, STEEL, 0.5, 6)
         rect(a2, s * EAR_Y - 2, C_BOT - 4.8, 4, 40, STEEL, 0.5, 6)
-        knob(a2, s * EAR_Y, C_BOT, 5)
+        knob(a2, s * EAR_Y, C_BOT, 5, KNOB4_D, KNOB4_H)
         a2.add_patch(Polygon([(s * EAR_Y + 5, P_BOT), (s * EAR_Y + 5.5, P_BOT + 3), (s * EAR_Y + 8.5 - 0.5, P_BOT + 3),
                               (s * EAR_Y + 8, P_BOT)], fc=GREY, ec="k", lw=0.6, ls="--", zorder=2))
     camera(a2, plug=False)
+    clamp(a2)
     t = matplotlib.transforms.Affine2D().translate(0, -P_BOT) + a2.transData
     for p in a2.patches[n:]:
         p.set_transform(t)
     for s in (-1, 1):
-        rect(a2, s * EAR_Y - 3.5, d + 3, 7, 3.2, STEEL, 0.6, 7)
+        rect(a2, s * EAR_Y - 3.5, d + PLATE_T - 3.4, 7, 3.2, STEEL, 0.6, 7)
     balloon(a2, "P2", (-22, d + 2), (-46, d + 10))
-    balloon(a2, "K3", (EAR_Y + 2, d + 5), (46, d + 12))
+    balloon(a2, "K4", (EAR_Y + 2, d + 5), (46, d + 12))
     balloon(a2, "P3", (-24, -20), (-46, -12))
-    balloon(a2, "K5", (HOLES / 2, 1 - CASE_H + PCB_Z + PCB_T), (4, 8))
+    balloon(a2, "P6", (17, -CASE_H + PCB_Z + PCB_T + 3), (4, 8))
     balloon(a2, "C1", (-9, -CASE_H + PCB_Z + 0.8), (-12, 8))
-    balloon(a2, "P4", (EAR_Y + 6, -CASE_H - 4), (46, -CASE_H - 8))
+    balloon(a2, "P5", (EAR_Y + 6, -CASE_H - 4), (46, -CASE_H - 8))
     a2.text(0, -CASE_H - 14, "głowica obiektywu wystaje 7,2:\nostrość bez otwierania obudowy", ha="center", va="top", fontsize=8)
     a2.set_xlim(-54, 54)
     a2.set_ylim(-52, 32)
-    a2.set_title("D2. Zdejmowanie kamery: 2 pokrętła K2, kołki ustalają położenie", fontsize=10)
+    a2.set_title("D2. Kamera w P3: docisk P6 zamiast wkrętów, zdejmowanie na 2 pokrętłach P5", fontsize=10)
 
     plate_top(a3)
     for k, (x, y) in zip("ABC", STUDS):
@@ -291,13 +307,13 @@ def details_page():
     along, across = (f"{degrees(atan(PITCH / base)):.1f}".replace(".", ",") for base in (76, 36))
     fig.text(0.03, 0.43, "\n".join([
         "KOLEJNOŚĆ MONTAŻU",
-        "1. Przymiarka: K3 w gnieździe P2 i w P4, łeb K2 w P4, płytka kamery w P3.",
-        "2. K1 w P1 od góry, od spodu K4 + K3 mocno. ZANIM P1 trafi na belkę: potem łby są zasłonięte.",
-        "3. Na każdą K1 nakręcić nakrętkę K3 i założyć K4 (przyszła kontra nad P2).",
-        "4. P1 na belkę nad środkiem boiska, nawiercić Ø2,5, skręcić K6 z podkładkami K4.",
-        "5. P2 na K1, od spodu K4 i pokrętła P4 z nakrętką K3. Odstęp P1–P2 równy na trzech śrubach.",
-        "6. Kamera C1 do P3 na K5, delikatnie. K3 w gniazda na górze P2 (kropla kleju, żeby nie wypadły).",
-        "7. Wtyk USB przez otwór P2, kabel opaską K7 do P2 z zapasem na opuszczenie P3. P3 na kołki i dokręcić K2.",
+        "1. Przymiarka: K3 w P4, łeb K2 w P5, K4 w gniazdach P2, łby K1 w P1; płytka kamery w P3, P6 na kołki.",
+        "2. K1 w P1 od góry, ZANIM P1 trafi na belkę: potem łby są zasłonięte. Nakręcić kontry K3 z podkładkami P7.",
+        "3. P1 na belkę nad środkiem boiska, nawiercić Ø2,5, skręcić K5 z podkładkami P7.",
+        "4. P2 na K1, od spodu pokrętła P4 z nakrętką K3. Odstęp P1–P2 równy na trzech śrubach.",
+        "5. Płytka kamery C1 do P3 (obiektyw w otwór), na nią P6 kołkami w otwory Ø2.",
+        "6. K4 w gniazda na górze P2 (kropla kleju, żeby nie wypadły).",
+        "7. Wtyk USB przez otwór P2, kabel opaską K6 do P2 z zapasem na opuszczenie P3. P3 na kołki i dokręcić K2.",
     ]), fontsize=9.5, va="top", linespacing=1.6)
     fig.text(0.03, 0.215, "\n".join([
         "ZDEJMOWANIE KAMERY",
@@ -306,7 +322,7 @@ def details_page():
     ]), fontsize=9.5, va="top", linespacing=1.6)
     fig.text(0.56, 0.43, "\n".join([
         "REGULACJA (podgląd z kamery na żywo)",
-        "1. Poluzować kontry K3 nad P2.",
+        "1. Poluzować kontry K3 nad P2 (klucz 8).",
         f"2. Obrót kadru: przekręcić całą P2 w fasolkach (±{YAW}°).",
         f"3. Wzdłuż stołu: pokrętło A. 1 obrót = {along}°, ok. {1000 * PITCH / 76:.0f} mm na boisku z 1 m.",
         f"4. W poprzek: B i C w przeciwne strony. 1 obrót jednego = {across}°, ok. {1000 * PITCH / 36:.0f} mm z 1 m.",
@@ -326,31 +342,31 @@ def details_page():
 def list_page(out):
     fig = plt.figure(figsize=(16.54, 11.69))
     fig.suptitle("Mocowanie kamery — wydruki i lista zakupów", fontsize=14, y=0.96)
-    groups = [("DO DRUKU", "DRUK", 0.745, 0.15), ("DO KUPIENIA", "ZAKUP", 0.455, 0.24)]
+    groups = [("DO DRUKU", "DRUK", 0.69, 0.22), ("ŚRUBY I DROBNE (MAMY / DO KUPIENIA)", "ZAKUP", 0.44, 0.205)]
     for title, g, y, h in groups:
         fig.text(0.03, y + h + 0.008, title, fontsize=11, fontweight="bold")
         parts_table(fig, [s for s, p in PARTS.items() if p[0] == g], rect=(0.03, y, 0.94, h), fontsize=8.5, parts=PARTS)
-    fig.text(0.03, 0.415, "\n".join([
+    fig.text(0.03, 0.405, "\n".join([
         "DRUK",
         "PETG (nie PLA: płynie pod stałym dociskiem śrub), 4 obrysy, wypełnienie ok. 40%, bez podpór.",
         f"Filament: najwyżej ok. {FILAMENT_G} g na komplet (liczone jak dla pełnych brył).",
-        "Najpierw P3 i jedno P4, przymiarka, potem reszta.",
+        "Najpierw P3, P6 i jedno P4, przymiarka, potem reszta.",
         "",
         "ZAKUPY",
-        "K3 i K4 najlepiej z zapasem kilku sztuk.",
-        "K1 i K2 muszą mieć gwint na całej długości.",
-        "Przed zakupem K5 sprawdzić, czy M2 przechodzi",
-        "przez otwory Ø2 w płytce kamery.",
+        "Mamy już K1–K4. Brakuje tylko K5 i K6.",
+        "Podkładki P7 są z druku, bo stalowych nie było.",
+        "Płytka kamery bez wkrętów M2: docisk P6.",
+        "M8×40 tu nie są potrzebne.",
         "",
         "NARZĘDZIA",
-        "Klucz płaski 7 (najlepiej dwa), mały krzyżak do M2,",
+        "Klucze płaskie 7 i 8,",
         "wkrętak lub wkrętarka, wiertło Ø2,5 do drewna.",
         "",
         "PLIKI",
         "STL i SCAD: PROJEKTP/mocowanie_kamery",
     ]), fontsize=9.5, va="top", linespacing=1.5)
     for i, (name, cap) in enumerate((("gora", "widok z góry"), ("dol", "widok od dołu"))):
-        ax = fig.add_axes([0.46 + i * 0.265, 0.05, 0.25, 0.32])
+        ax = fig.add_axes([0.46 + i * 0.265, 0.04, 0.25, 0.31])
         ax.imshow(plt.imread(out / f"kamera-mocowanie-3d-{name}.png"))
         ax.axis("off")
         ax.set_title(cap, fontsize=9)

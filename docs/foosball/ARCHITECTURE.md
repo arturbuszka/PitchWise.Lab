@@ -301,7 +301,7 @@ Do tego czasu dane zbieramy na stole testowym.
   - Wynik: 10 minut, 72 047 klatek, 120,08 fps, najmniej 119 w sekundzie, 0 zgubionych (`camera.md`). Pomiar był na
     ciemnej scenie, więc trzeba go powtórzyć nad oświetlonym stołem. Detekcja nie nadąża za 120 fps (ok. 20 klatek/s),
     to temat 6.2.
-- [ ] **6.2 Host: pipeline na żywo**
+- [x] **6.2 Host: pipeline na żywo**
   - Cel: działający system bez UI.
   - Zakres: usługa łącząca kamerę, detekcję i Engine. Gol z obrazu (`GoalRule`); bariery IR dojdą w etapie 5.
   - Gotowe, gdy: mecz na żywo daje poprawny `result.json`, opóźnienie zmierzone.
@@ -330,10 +330,13 @@ Do tego czasu dane zbieramy na stole testowym.
     - [x] 6.2e-3 Odtwarzacz w App przy stride 2. Liczył klatki jako liczbę obserwacji, więc pokazywał tylko pierwszą
       połowę nagrania, a zegar brał czas obserwacji o numerze klatki wideo. Teraz gra całe nagranie do ostatniej
       obserwacji, a czas bierze ze zdekodowanej klatki.
-  - [ ] 6.2f Mecz na żywo na kamerze: lista, porównanie z offline, opóźnienie.
+  - [x] 6.2f Mecz na żywo na kamerze: lista, porównanie z offline, opóźnienie.
     - [x] 6.2f-1 Host raportuje kamerę: klatki zgubione przed programem (przerwy w znacznikach, próg `gapPeriods` z
       `camera.json`) z sekundami, czas dekodowania i czas od złapania do zdekodowania w wątku kamery (`CameraReport`).
-    - [ ] 6.2f-2 Cały mecz z nagrania przez Host, porównanie z offline, pomiar na kamerze.
+    - [x] 6.2f-2 Całe 2-minutowe nagranie przez Host daje te same gole, autorów i strzały co offline na tym samym
+      pliku. Offline z `match.avi` przy stride 2 bierze częściowo inne klatki, więc różnią się słabe strzały, a gole
+      zostają. Kamera 5 min bez gry: 0:0, 60 fps, opóźnienie p50 34 ms. Klatki gubione przez kamerę (26 i 1098 w dwóch
+      próbach) idą w parze z ogonem dekodowania w wątku kamery (p99 8,0 i 12,1 ms przy limicie 8,3) (`live.md`).
 - [ ] **6.3 Tablica wyników na TV**
   - Cel: wrażenia dla gości.
   - Zakres: SignalR + prosta strona: wynik, ostatni strzał (km/h), ranking wieczoru.

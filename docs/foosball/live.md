@@ -149,7 +149,64 @@ Pomiary (2026-12-19, stride 2, kolejka 1, laptop z GTX 1660 Ti):
   jeden słaby strzał: na żywo 44,2 s, offline 24,3 s.
 - Plik 4,8 GB z kamery czyta się i przewija do ostatniej klatki, a rozjazd czasu po 5 min to ok. 1 ms.
 - **Niewyjaśnione:** w pierwszej próbie na kamerze zginęło 129 klatek, prawie wszystkie między 180. a 260. sekundą. W drugiej
-  próbie z nagrywaniem to się nie powtórzyło. Do obserwacji w 6.2f.
+  próbie z nagrywaniem to się nie powtórzyło. Ciąg dalszy w 6.2f.
+
+## Cały mecz i kamera (krok 6.2f)
+
+Host od 6.2f-1 raportuje kamerę: klatki zgubione przed programem (przerwy w znacznikach) z sekundami, czas
+dekodowania i czas od złapania do zdekodowania w wątku kamery. Pomiary z 2026-12-21: stride 2, kolejka 1, nagrywanie
+włączone, nic innego w tle.
+
+### Całe nagranie przez Host a offline
+
+Nagranie z kamery (2 min, MJPEG 120 fps) przez `--video`, a potem `foosball analyze --stride 2` na tym samym pliku
+i na `match.avi` z Hosta. Wszędzie ta sama kalibracja (fragment A), więc dla fragmentu B jest przesunięta o 10 px.
+
+| Przebieg | Gole (s, autor) | Strzały |
+|---|---|---|
+| Host, nagranie | 2,26 atak · 11,59 atak · 17,97 pomoc, 0:3 | 12 |
+| offline, to samo nagranie | te same gole, czasy i autorzy | te same 12, km/h różne o ≤ 0,16 |
+| offline, `match.avi` | 2,27 bez autora · 11,58 atak · 17,97 pomoc, 0:3 | 11: brak 2,13 i 46,22, dodatkowy 26,28 (3,2 km/h) |
+
+- **Host daje to samo co offline** na tym samym pliku. Analiza zgubiła 2 klatki z 7118, tym razem poza strzałami.
+- **`match.avi` przy stride 2 to inne klatki.** Plik ma na początku 1,456 s przerwy (rozruch kamery przy
+  nagrywaniu), które `RecordingClock` wypełnia 175 powtórzeniami, a co ok. 12 s pomija jedną klatkę. Każde
+  powtórzenie i pominięcie zmienia parzystość, więc analiza `match.avi` bierze na zmianę tę samą i drugą połowę klatek
+  kamery: 2906 obserwacji piłki z tych samych klatek, 3306 z innych. Różnią się tylko słabe strzały i autor gola
+  z 2,27 s (strzał 0,13 s przed golem). Gole i wynik są te same.
+- Raport kamery dla nagrania pokazuje 176 klatek „zgubionych” w 1. sekundzie: to ta przerwa w pliku, nie strata.
+
+### Kamera, 5 minut bez gry
+
+Stół był przesunięty: żółta bramka wypadła z kadru (narożniki x = −39). Kalibrację wyznaczyłem z drążków, koła
+środkowego i pola karnego. Linie drążków leżą względem prawdziwych drążków tak samo jak w kalibracji A. Gola do
+lewej bramki ta próba nie zobaczy. Scena była ciemna.
+
+| Próba | Czas | Analiza | Zgubione przez kamerę | Dekodowanie p50 / p99 / maks. | Złapanie → zdekodowanie p50 / p99 / maks. | Opóźnienie p50 / p99 / maks. | Wynik |
+|---|---|---|---|---|---|---|---|
+| nagranie (`--video`) | 119 s | 60 fps, 2 zgubione | – | 5,6 / 7,8 / 13,0 ms | 6,3 / 9,9 / 38 ms | 26 / 43 / 104 ms | 0:3 |
+| kamera 1 | 264 s | – | kamera odłączona | – | – | – | – |
+| kamera 2 | 291 s | 60 fps, 2 zgubione | 1098 (109.–200. s) | 5,5 / 12,1 / 15,2 ms | 13,9 / 52 / 70 ms | 34 / 72 / 97 ms | 0:0 |
+| kamera 3 | 299 s | 60 fps, 3 zgubione | 26 (114., 149.–151., 218. s) | 5,3 / 8,0 / 14,7 ms | 13,6 / 18,8 / 55 ms | 34 / 44 / 100 ms | 0:0 |
+
+- **Próba 1:** po 264 s kamera zniknęła z USB (`USB disconnect`), a po sekundzie wróciła sama, już jako SuperSpeed
+  (USB 3). Wcześniej działała jako high-speed (USB 2). Wtyk nie trzyma pewnie. Host zakończył się wyjątkiem, jak
+  przewiduje 6.2d.
+- **Bez gry 0:0 i 0 strzałów** w obu pełnych próbach.
+- **Straty idą w parze z ogonem dekodowania.** Gdy dekodowanie p99 przekracza 8,3 ms, wątek kamery zostaje w tyle
+  (p99 do 52 ms). Cztery bufory V4L2 (`bufferCount`) to 33 ms, potem sterownik gubi klatki. Mediana dekodowania jest
+  we wszystkich próbach ta sama (5,3–5,6 ms), różni się tylko ogon. W próbie 2 straty trwały ok. 90 s i ustały, tak
+  jak w 6.2e (180.–260. s).
+- **Obciążenie co 2 s (próba 3):** Host zajmuje ok. 1,9 rdzenia, cały procesor 42–49%, 3,0–3,5 GHz przy
+  90–100 °C. GPU 73–74% na limicie mocy (ok. 58 W). Przy stratach w 149.–151. s Host miał krótki skok do 2,0
+  rdzenia, ale temperatura i taktowanie nie odróżniają chwil ze stratami od reszty. Próba 2 nie była próbkowana.
+- **Złapanie → zdekodowanie na kamerze ma medianę 13,6 ms, na nagraniu 6,3 ms.** Znacznik sterownika jest
+  wcześniejszy niż chwila, gdy JPEG dociera do programu (przesył z kamery).
+- Opóźnienie od złapania do wyniku: p50 34 ms, p99 44–72 ms. Analiza nadąża (60 fps) we wszystkich próbach.
+
+Otwarte: wątek kamery dekoduje każdą klatkę, także pomijane przez stride, a ogon dekodowania przekracza okres
+klatki. Kandydaci: dekodować tylko klatki brane do analizy (nagranie i tak bierze surowy JPEG) albo więcej buforów
+V4L2.
 
 ## Do powtórzenia z kamerą
 
