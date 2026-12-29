@@ -24,7 +24,8 @@ na telewizorze, a bar może robić rankingi (np. najszybszy strzał wieczoru).
 | Mini PC z kartą NVIDIA (albo Jetson Orin) | YOLO na żywo, cały system |
 | ESP32 + 2 bariery IR | Wykrywanie goli |
 | Podajnik (silnik/serwo) | Wprowadzanie piłki po golu |
-| Telewizor + tablet | Tablica wyników, logowanie graczy |
+| Telewizor | Tablica wyników |
+| Laptop, później telefon lub tablet | Wybór graczy na stronie `/players` |
 
 ## Przepływ danych
 
@@ -39,12 +40,12 @@ flowchart LR
     ESP[ESP32: IR, podajnik] <--> HW[Hardware]
     HW --> ENG
     ENG --> EV[Zdarzenia i statystyki]
-    EV --> DB[(Baza)]
-    EV --> LIVE[SignalR: TV, tablet]
+    EV --> DB[(Foldery meczów)]
+    EV --> LIVE[SignalR: TV, strona graczy]
     EV -- gol --> BUF
     BUF --> CLIP[Klip powtórki]
-    DB --> PLAT[PitchWise.Platform]
-    CLIP --> PLAT
+    DB -- rankingi --> LIVE
+    CLIP --> LIVE
 ```
 
 Kontrakt między wizją a logiką gry to `FrameObservation` z `PitchWise.Engine`:
@@ -60,7 +61,7 @@ z obrazu), dzięki czemu `PossessionTracker` działa bez zmian.
 | `PitchWise.Foosball` | Engine | Model stołu (wymiary, drążki), konfiguracja, `EngineConfig` dla piłkarzyków, reguły: gol, strzał, prędkość, podanie między drążkami |
 | `PitchWise.Foosball.Vision` | Foosball, OpenCvSharp4, OnnxRuntime | Źródła klatek (plik, kamera), detektor YOLO, kalibracja stołu, śledzenie piłki i drążków, budowa `FrameObservation` |
 | `PitchWise.Foosball.Hardware` | Foosball | Protokół szeregowy z ESP32: gole IR, podajnik, przyciski |
-| `PitchWise.Foosball.Host` | wszystkie powyższe | Usługa w barze: pipeline na żywo, SignalR dla TV i tabletu, bufor wideo i klipy |
+| `PitchWise.Foosball.Host` | wszystkie powyższe | Usługa w barze: pipeline na żywo, SignalR dla TV i strony graczy, bufor wideo i klipy |
 | `PitchWise.Cli` | + Foosball.Vision | Komenda `foosball` do analizy nagrań offline, ten sam format wyjścia co `analyze` |
 | `firmware/` | — | Kod ESP32 |
 | `tools/training/` | — | Dataset i trening YOLO (Python), eksport do ONNX |
@@ -285,28 +286,139 @@ Do tego czasu dane zbieramy na stole testowym.
 
 ### Etap 6 — Na żywo w barze
 
-- [ ] **6.1 Źródło klatek z kamery**
+- [x] **6.1 Źródło klatek z kamery**
   - Cel: ten sam pipeline na żywo.
   - Zakres: implementacja źródła klatek dla kamery, pomiar rzeczywistego fps.
   - Gotowe, gdy: stabilne 120 fps przez 10 minut.
-- [ ] **6.2 Host: pipeline na żywo**
+  - Kamera: Decxin 3081 V1 (AR0234, migawka globalna), MJPEG 1280×720 przy 120 fps. Mimo złącza „USB3.0” zgłasza
+    się jako USB 2, ale to wystarcza: nad oświetlonym stołem strumień ma 79–134 Mb/s i 120 fps bez zgubionych klatek.
+  - [x] 6.1a `FoosballAnalysis.Run` przyjmuje dowolne `IFrameSource`. `IFrameSource.FrameCount` jest `null` dla
+    źródła bez końca, a postęp ma wtedy `Planned` = 0.
+  - [x] 6.1b `CameraFrameSource` (V4L2 przez OpenCV) i `configs/foosball/camera.json` (urządzenie po nazwie, tryb,
+    ekspozycja, wzmocnienie, fokus). Ustawienia, których kamera nie przyjęła, są w `Mismatches`. Czas klatki to
+    znacznik ze sterownika: średnio 8,33 ms, maks. 12 ms. Brak klatek kończy się wyjątkiem po ok. 10 s (timeout
+    OpenCV, nie da się go ustawić z OpenCvSharp).
+  - [x] 6.1c `FrameRateMeter` i komenda `foosball camera`, progi w sekcji `stability` w `camera.json`.
+  - Wynik: 10 minut, 72 047 klatek, 120,08 fps, najmniej 119 w sekundzie, 0 zgubionych (`camera.md`). Pomiar był na
+    ciemnej scenie, więc trzeba go powtórzyć nad oświetlonym stołem. Detekcja nie nadąża za 120 fps (ok. 20 klatek/s),
+    to temat 6.2.
+- [x] **6.2 Host: pipeline na żywo**
   - Cel: działający system bez UI.
-  - Zakres: usługa łącząca kamerę, detekcję, Engine i sprzęt. Gol z IR scalany z obrazem.
+  - Zakres: usługa łącząca kamerę, detekcję i Engine. Gol z obrazu (`GoalRule`); bariery IR dojdą w etapie 5.
   - Gotowe, gdy: mecz na żywo daje poprawny `result.json`, opóźnienie zmierzone.
-- [ ] **6.3 Tablica wyników na TV**
+  - [x] 6.2a Pomiar fps przetwarzania (`live.md`). Na udawanej kamerze (film 5 w 720p, 120 fps) analiza robi
+    najwyżej ok. 62 fps, bo sieć zajmuje 13–15 ms. Decyzja: stride 2 (60 fps), 0 zgubionych klatek, opóźnienie
+    p50 21 ms. Przy stride 1 ginie 47% klatek, a opóźnienie rośnie do ok. 90 ms. FP16 pominięte (3.11d).
+  - [x] 6.2b `LiveFrameSource`: własny wątek na kamerze, stride, kolejka wyrzucająca najstarsze, czas złapania
+    (`VideoFrame.CapturedAt`, zegar monotoniczny jak w V4L2), `Run` z `readAhead`. Na udawanej kamerze przy
+    stride 2: 60 fps, 0 zgubionych, opóźnienie p50 23 ms. Przy stride 1, kolejce 1 i `readAhead` 1: p50 54 ms
+    (`live.md`).
+  - [x] 6.2c `FoosballMatch`: mecz liczony klatka po klatce, ten sam kod dla nagrania (`FoosballResult.FromWorldState`)
+    i na żywo. `Add` zwraca nowe strzały i gole, `Score` to bieżący wynik. `Run` ma `onObservation` z czasem złapania
+    klatki. `result.json` czterech analiz nagrania z kamery jest identyczny jak przed zmianą.
+  - [x] 6.2d Projekt `PitchWise.Foosball.Host` i `configs/foosball/live.json`.
+    - [x] 6.2d-1 `ReplayCameraSource` (nagranie MJPEG w tempie kamery, do powtarzalnych prób bez gry przy stole),
+      `LiveFrameSource.Stop` (koniec meczu bez wyjątku) i `FoosballAnalysis.SaveFolder` wspólne dla `analyze` i Host.
+    - [x] 6.2d-2 Host: `live.json`, jeden mecz na uruchomienie, koniec po golach, czasie albo Ctrl+C. Na nagraniu
+      z kamery (fragmenty A i B) te same gole co offline, na kamerze 60 fps i opóźnienie p50 32 ms (`live.md`).
+  - [x] 6.2e Nagranie meczu (`match.avi`) i zgodność czasu z nagraniem.
+    - [x] 6.2e-1 `MatchRecorder`: surowe JPEG-i z kamery (`VideoFrame.Jpeg`) trafiają przez ffmpeg do AVI bez ponownego
+      kodowania, w osobnym wątku. `RecordingClock` trzyma klatkę na miejscu jej czasu (tolerancja 0,75 klatki, bo
+      zwykłe zaokrąglenie przy drganiach znaczników gubiło 3,7% klatek). AVI 4,9 GB czyta się i przewija co do klatki.
+    - [x] 6.2e-2 Nagrywanie w Host: klucze `record` i `recordQueueLength`, `session.json` wskazuje `match.avi`, awaria
+      zapisu nie przerywa meczu, a bez ffmpeg Host nie startuje. Na A i B te same gole na żywo i offline z `match.avi`,
+      5 min na kamerze z rozjazdem czasu ok. 1 ms (`live.md`).
+    - [x] 6.2e-3 Odtwarzacz w App przy stride 2. Liczył klatki jako liczbę obserwacji, więc pokazywał tylko pierwszą
+      połowę nagrania, a zegar brał czas obserwacji o numerze klatki wideo. Teraz gra całe nagranie do ostatniej
+      obserwacji, a czas bierze ze zdekodowanej klatki.
+  - [x] 6.2f Mecz na żywo na kamerze: lista, porównanie z offline, opóźnienie.
+    - [x] 6.2f-1 Host raportuje kamerę: klatki zgubione przed programem (przerwy w znacznikach, próg `gapPeriods` z
+      `camera.json`) z sekundami, czas dekodowania i czas od złapania do zdekodowania w wątku kamery (`CameraReport`).
+    - [x] 6.2f-2 Całe 2-minutowe nagranie przez Host daje te same gole, autorów i strzały co offline na tym samym
+      pliku. Offline z `match.avi` przy stride 2 bierze częściowo inne klatki, więc różnią się słabe strzały, a gole
+      zostają. Kamera 5 min bez gry: 0:0, 60 fps, opóźnienie p50 34 ms. Klatki gubione przez kamerę (26 i 1098 w dwóch
+      próbach) idą w parze z ogonem dekodowania w wątku kamery (p99 8,0 i 12,1 ms przy limicie 8,3) (`live.md`).
+- [x] **6.3 Tablica wyników na TV**
   - Cel: wrażenia dla gości.
   - Zakres: SignalR + prosta strona: wynik, ostatni strzał (km/h), ranking wieczoru.
   - Gotowe, gdy: wynik na ekranie zmienia się < 1 s po golu.
-- [ ] **6.4 Logowanie graczy na tablecie**
+  - [x] 6.3a Host działa cały wieczór: mecz po meczu, start i koniec przyciskiem na stronie (`MatchControl`), awaria
+    kamery kończy tylko mecz. `MatchBoard` trzyma aktualny stan tablicy, a mecz nigdy nie czeka na stronę.
+  - [x] 6.3b `EveningRanking`: najszybsze strzały wieczoru i liczba meczów z zapisanych `result.json`, od
+    `eveningStartHour`. Bez nicków, ranking graczy po 6.4. Mecze z `--video` idą do `data/matches-video`.
+  - [x] 6.3c `BoardHub` (SignalR) i strona w `wwwroot` bez frameworka, klient SignalR w repo. Każda wiadomość to cały
+    stan, wysyłany też zaraz po połączeniu. TV to przeglądarka na tym samym komputerze przez HDMI (`url` w `live.json`).
+  - [x] 6.3d Pomiar na nagraniu: nowy wynik w przeglądarce 11–17 ms po złapaniu klatki, na której gol został uznany,
+    czyli ok. 0,32 s po przekroczeniu linii (`holdSeconds` 0,3 s) (`live.md`). Na prawdziwym TV i z kamerą nad stołem
+    do sprawdzenia.
+- [x] **6.4 Logowanie graczy**
   - Cel: statystyki przypisane do osób.
-  - Zakres: wybór/QR gracza przed meczem, strony stołu.
+  - Zakres: wybór graczy i stron stołu na stronie `/players`, którą serwuje Host, osobnej od strony TV. Na razie na tym
+    samym laptopie; układ jest na mały ekran i dotyk, więc na telefonie lub tablecie zadziała bez przebudowy.
+  - Odłożone: QR, tablet i otwarcie na sieć. Przyciski i wybór graczy nie mają zabezpieczenia, więc przed otwarciem na
+    sieć trzeba je dodać. Otwarcie na sieć to 7.3a, konta graczy nie są planowane.
   - Gotowe, gdy: statystyki meczu zapisane z nickami.
-- [ ] **6.5 Bufor wideo i klip po golu**
+  - [x] 6.4a `players.json` w folderze meczu: kto grał po której stronie. Nick jest też w `result.json`
+    (`players.left.nick`), a `foosball stats` bierze go z `players.json`, bo `result.json` liczy od nowa.
+  - [x] 6.4b `TablePlayers`: para przy stole i znane nicki (`nicks.json` w katalogu meczów). Para zostaje na następny mecz.
+    Zmiana w trakcie poprawia trwający mecz, a między meczami usuwa z tablicy ostatni wynik. `Nick` sprawdza tekst gościa.
+  - [x] 6.4c Strona `/players` i `connection.js`, wspólne dla obu stron połączenie i przycisk meczu.
+  - [x] 6.4d Nicki na TV, przy najszybszych strzałach i w rankingu wygranych (3 osoby). Wygrywa ten, kto ma więcej goli
+    na końcu, także gdy mecz skończył czas albo przycisk.
+  - [x] 6.4e Cały mecz z nagrania z wybranymi graczami (`live.md`). Prawdziwy telefon i TV do sprawdzenia.
+- [x] **6.5 Bufor wideo i klip po golu**
   - Cel: podstawa pod powtórki.
-  - Zakres: bufor ostatnich ~5 s, zapis klipu na zdarzenie „gol”.
+  - Zakres: bufor ostatnich ~5 s, zapis klipu na zdarzenie „gol”. Powtórka na TV to osobna decyzja, nie ten krok.
   - Gotowe, gdy: każdy gol ma swój klip.
+  - [x] 6.5a `FrameBuffer`: ostatnie sekundy z kamery w pamięci, jako jej JPEG-i. `match.avi` da się czytać dopiero po
+    meczu, a powtórka ma być możliwa od razu.
+  - [x] 6.5b `ClipWriter`: fragment wokół podanej chwili jako MP4 (H.264, 120 fps, do zwalniania), kodowany przez ffmpeg
+    w osobnym wątku z niskim priorytetem. Nieudany klip to tylko brak klipu.
+  - [x] 6.5c Host: `clips/goal-01.mp4` i lista `clips/clips.json` w folderze meczu, od 4 s (od 6.6d 2 s) przed linią
+    do 1 s po niej (klucze `clip…` w `live.json`). Klip gola, który kończy mecz, kończy się razem z meczem.
+  - [x] 6.5d Cały mecz z nagrania: trzy gole, trzy klipy, bez zgubionych klatek (`live.md`). Z kamerą do sprawdzenia.
+- [x] **6.6 Powtórka gola na TV**
+  - Cel: po golu goście widzą krótką powtórkę w zwolnionym tempie.
+  - Zakres: klip z 6.5 odtworzony raz na prawie całym ekranie, z wynikiem na pasku u góry, od 1 s przed linią do 0,5 s po
+    niej w tempie 0,25×. Nowszy klip zastępuje starszy. Nowy mecz, spacja i Enter chowają powtórkę. Brak klipu lub błąd
+    odtwarzania zostawia tablicę. „Wygrywa…” od razu po ostatnim golu, przed kodowaniem klipu.
+  - Gotowe, gdy: po golu TV sam odtwarza jego klip i wraca do tablicy, a mecz i analiza tego nie odczuwają.
+  - [x] 6.6a Sygnał „klip gotowy” w trakcie meczu (`ClipWriter.OnReady`, `onClip` w `LiveMatch.Play`), gdy plik da się już
+    odtworzyć. Błąd odbiorcy nie psuje klipów ani meczu.
+  - [x] 6.6b `GoalReplay` w stanie tablicy, klucze `replay…` w `live.json` i adres `/clips/{mecz}/{gol}`. Adres to tylko czas
+    meczu i numer gola, a ścieżkę składa z nich Host (`ClipFiles`), więc nagrania i nicki są niedostępne.
+  - [x] 6.6c Powtórka na stronie TV (`replay.js`). Obraz pojawia się dopiero, gdy wideo gra, a limit czasu go chowa. Strona
+    odtwarza tylko klip, który pojawił się po jej połączeniu, więc po odświeżeniu widać tablicę.
+  - [x] 6.6d Wynik od razu po ostatnim golu: `onEnd` w `LiveMatch.Play` i faza `Saving`, w której Host kończy pliki meczu,
+    więc przycisku nowego meczu jeszcze nie ma. `clipSecondsBefore` 2 zamiast 4 s, żeby powtórka ruszała szybciej.
+  - [x] 6.6e Całe nagranie: trzy gole, trzy powtórki, opóźnienie to samo z powtórką i bez niej, p50 / p99 9 / 11 ms
+    (`live.md`). Prawdziwy TV i mecz z kamerą do sprawdzenia.
 
-### Etap 7 — Integracja z PitchWise.Platform
+### Etap 7 — Host w barze
 
-- [ ] **7.1** Wysyłanie wyników meczów i klipów do Platform.
-- [ ] **7.2** Gracze, turnieje i rankingi po stronie Platform.
+Wcześniej była tu integracja z PitchWise.Platform. Zrezygnowaliśmy z niej (2026-12-29): jeden stół w jednym barze jej nie
+potrzebuje, a Host sam ma mecze, graczy, rankingi, klipy i TV. Transmisja na YouTube jest poza planem; gdyby była potrzebna,
+wystarczy OBS ze stroną TV jako źródłem.
+
+- [ ] **7.1 Próba przy stole**
+  - Cel: sprawdzić na żywo to, co dotąd działało tylko na nagraniu.
+  - Zakres: prawdziwe mecze z kamerą nad oświetlonym stołem, TV przez HDMI i strona `/players` obok. Lista „do sprawdzenia” z
+    `live.md` (6.2–6.6), poprawki tylko tego, co przeszkadza w grze.
+  - Gotowe, gdy: kilka meczów z rzędu ma na TV wynik zgodny z tym, co padło na stole, opóźnienie i zgubione klatki są zapisane
+    w `live.md`, a powtórki nie przeszkadzają w grze.
+- [ ] **7.2 Historia graczy**
+  - Cel: goście mają do czego wracać.
+  - Zakres: ranking wszech czasów i statystyki gracza, liczone z zapisanych meczów. Bez bazy danych, dopóki czytanie folderów
+    wystarcza.
+  - Gotowe, gdy: po restarcie Hosta widać statystyki gracza ze wszystkich jego meczów, a nie tylko z tego wieczoru.
+- [ ] **7.3 Klip na telefon**
+  - Cel: gość zabiera swojego gola ze sobą.
+  - Zakres: kod QR na TV po meczu, który otwiera klipy tego meczu na telefonie w sieci baru.
+  - [ ] 7.3a Bezpieczne otwarcie Hosta na sieć: z telefonu gościa da się obejrzeć klipy, ale nie da się zacząć ani skończyć
+    meczu ani zmienić graczy.
+  - [ ] 7.3b Kod QR i strona z klipami.
+  - Gotowe, gdy: telefon w sieci baru otwiera klip z kodu, a próba użycia przycisków meczu z niego się nie udaje.
+- [ ] **7.4 Turniej** (tylko jeśli bar będzie go chciał)
+  - Cel: wieczór z drabinką.
+  - Zakres: lista graczy, kolejność meczów i drabinka na TV. Szczegóły do ustalenia przed startem.
+  - Gotowe, gdy: turniej 8 osób da się rozegrać do końca bez kartki.

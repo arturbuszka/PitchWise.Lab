@@ -1,0 +1,48 @@
+// Live matches with PitchWise.Foosball.Host (steps 6.2d and 6.3). It runs all evening, one match after another.
+{
+  // Every frame of the 120 fps camera: an RTX 5060 keeps up. A GTX 1660 Ti needs 2, 60 fps (docs/foosball/live.md).
+  "stride": 1,
+  // Frames waiting for the analysis; more only adds delay when it is behind.
+  "queueLength": 1,
+
+  // The match ends at this many goals of one player (0 = no limit), or after maxMinutes.
+  "goalsToWin": 10,
+  "maxMinutes": 15,
+
+  // One folder per match, laid out as by foosball analyze. data/ is not in git. Matches played with --video go to
+  // <matchesDirectory>-video, out of the evening's ranking.
+  "matchesDirectory": "data/matches",
+
+  // Keep the camera's picture of the whole match, all 120 fps, as match.avi in its folder: about 1 GB a minute.
+  // Needs ffmpeg. The queue rides out a slow disk: 120 frames are 1 s, 15-30 MB of memory.
+  "record": true,
+  "recordQueueLength": 120,
+
+  // A video of each goal, clips/goal-01.mp4 and so on in the match's folder: 120 fps, for slow motion. From before the
+  // ball crosses the goal line to after it, or to the end of the match. Works without "record", but needs ffmpeg too.
+  // Longer clips take longer to encode, and the replay on the TV waits for that. The frames wait in memory, 15-30 MB a second. libopenh264 leaves the GPU to the analysis; browsers play its files.
+  "clips": true,
+  "clipSecondsBefore": 2,
+  "clipSecondsAfter": 1,
+  "clipEncoder": "libopenh264",
+  "clipBitrateKbps": 8000,
+
+  // The TV plays each goal's clip once, as soon as it is saved, 2 to 4 s after the goal. The part from before the ball
+  // crosses the goal line to after it, slowed down to replaySpeed: 1.5 s at 0.25 take 6 s. Needs "clips".
+  "replay": true,
+  "replaySecondsBefore": 1,
+  "replaySecondsAfter": 0.5,
+  "replaySpeed": 0.25,
+
+  // The table in the camera's picture, from foosball calibrate. Again after the camera or the table moves.
+  "calibration": "data/foosball/camera.calib.json",
+
+  // The page for the TV and, at /players, the one to choose the players, opened in a browser on this computer.
+  // "http://0.0.0.0:5000" lets other devices in, but then anyone in the same network can start and end matches: the
+  // pages have no password.
+  "url": "http://localhost:5000",
+
+  // The evening's fastest shots, from this hour to the same hour of the next day.
+  "eveningStartHour": 6,
+  "rankingSize": 5
+}

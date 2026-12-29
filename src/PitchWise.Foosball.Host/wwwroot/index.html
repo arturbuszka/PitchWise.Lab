@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piłkarzyki</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="board.css">
+</head>
+<body data-phase="starting">
+<main>
+  <p id="status">Łączenie…</p>
+  <div id="score">
+    <div class="side left"><span class="name" id="leftName">Żółty</span><span class="goals" id="left"></span></div>
+    <div class="side right"><span class="name" id="rightName">Czerwony</span><span class="goals" id="right"></span></div>
+  </div>
+  <div id="shots">
+    <div><span class="label">Ostatni strzał</span><span class="kmh" id="last"></span></div>
+    <div><span class="label">Najszybszy w meczu</span><span class="kmh" id="fastest"></span></div>
+  </div>
+</main>
+<aside>
+  <h1>Najszybsze strzały wieczoru</h1>
+  <ol id="ranking"></ol>
+  <section id="winners" hidden>
+    <h1>Wygrane mecze</h1>
+    <ol id="wins"></ol>
+  </section>
+  <p id="matches"></p>
+  <button id="button" type="button" tabindex="-1" hidden></button>
+</aside>
+<div id="replay">
+  <header>
+    <span id="replayLabel">Powtórka</span>
+    <span class="who left" id="replayLeftName"></span>
+    <span class="goals"><span class="left" id="replayLeft"></span> : <span class="right" id="replayRight"></span></span>
+    <span class="who right" id="replayRightName"></span>
+  </header>
+  <video id="replayVideo" muted playsinline preload="auto"></video>
+</div>
+<script src="lib/signalr.min.js"></script>
+<script src="connection.js"></script>
+<script src="replay.js"></script>
+<script src="board.js"></script>
+</body>
+</html>

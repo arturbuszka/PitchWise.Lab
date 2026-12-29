@@ -22,7 +22,7 @@ public sealed record AnalysisConfigs(string Calibration, string Table, string En
 }
 
 /// <param name="Processed">Frames analysed so far.</param>
-/// <param name="Planned">Frames the run will analyse in total.</param>
+/// <param name="Planned">Frames the run will analyse in total; 0 when unknown, e.g. from a live camera.</param>
 /// <param name="FramesPerSecond">Analysis speed so far, in processed frames per wall-clock second.</param>
 public sealed record AnalysisProgress(int Processed, int Planned, double FramesPerSecond)
 {
@@ -43,7 +43,7 @@ public sealed record AnalysisSummary(
 /// <param name="Decode">Reading frames from the video, including those skipped by the stride.</param>
 /// <param name="WaitForFrame">Main loop waiting for the reading thread.</param>
 /// <param name="Detect">The whole detector call; <paramref name="Detector"/> splits it when the detector measures itself.</param>
-/// <param name="Tracking">Ball and rod tracking and the <c>world_state.jsonl</c> line.</param>
+/// <param name="Tracking">Ball and rod tracking, the <c>world_state.jsonl</c> line and the caller's <c>onObservation</c>.</param>
 /// <param name="Overlay">Drawing the overlay, only on frames that are shown or rendered.</param>
 /// <param name="Render">Encoding <c>render.mp4</c>.</param>
 /// <param name="LiveView">The caller's <c>onFrame</c>, e.g. the App copying the frame for display.</param>
@@ -85,11 +85,22 @@ public static class FoosballAnalysis
             configs, detector, stride, maxFrames, onFrame, cancellation, frameInterval);
 
         var table = TableModel.Load(configs.Table);
-        var heatmap = HeatmapOptions.Load(configs.Rules);
         var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(configs.Engine, table), table,
-            ShotOptions.Load(configs.Rules), GoalOptions.Load(configs.Rules), heatmap, TrackerOptions.Load(configs.Tracker).Speed);
+            ShotOptions.Load(configs.Rules), GoalOptions.Load(configs.Rules), HeatmapOptions.Load(configs.Rules),
+            TrackerOptions.Load(configs.Tracker).Speed);
+        SaveFolder(folder, configs, result, video);
+        return summary;
+    }
+
+    /// <summary>
+    /// Completes a folder that already has its <c>world_state.jsonl</c>: the result, the heatmap, copies of the
+    /// configs and, last, <c>session.json</c>. Shared by a recording's analysis and a live match.
+    /// </summary>
+    /// <param name="video">The recording the folder belongs to; null leaves out <c>session.json</c>, as there is nothing to open.</param>
+    public static void SaveFolder(string folder, AnalysisConfigs configs, FoosballResult result, string? video)
+    {
         result.Save(Path.Combine(folder, AnalysisFolder.ResultFile));
-        HeatmapImage.Save(result, table, heatmap, Path.Combine(folder, AnalysisFolder.HeatmapFile));
+        HeatmapImage.Save(result, TableModel.Load(configs.Table), HeatmapOptions.Load(configs.Rules), Path.Combine(folder, AnalysisFolder.HeatmapFile));
 
         // Snapshots, so the folder still describes this run after the configs in the repo change.
         File.Copy(configs.Calibration, Path.Combine(folder, AnalysisFolder.CalibrationFile), overwrite: true);
@@ -97,8 +108,7 @@ public static class FoosballAnalysis
         File.Copy(configs.Engine, Path.Combine(folder, AnalysisFolder.EngineFile), overwrite: true);
         File.Copy(configs.Tracker, Path.Combine(folder, AnalysisFolder.TrackerFile), overwrite: true);
         File.Copy(configs.Rules, Path.Combine(folder, AnalysisFolder.RulesFile), overwrite: true);
-        new AnalysisFolder(Path.GetFullPath(video)).Save(folder);
-        return summary;
+        if (video is not null) new AnalysisFolder(Path.GetFullPath(video)).Save(folder);
     }
 
     /// <summary>Tracks the recording and writes the review video when <paramref name="renderPath"/> is set, the engine's input when <paramref name="worldStatePath"/> is.</summary>
@@ -113,10 +123,32 @@ public static class FoosballAnalysis
         IFoosballDetector detector, int stride = 1, int maxFrames = 0, Action<Mat, AnalysisProgress>? onFrame = null,
         CancellationToken cancellation = default, TimeSpan frameInterval = default)
     {
+        using var source = new VideoFileFrameSource(video);
+        return Run(source, renderPath, worldStatePath, configs, detector, stride, maxFrames, onFrame, cancellation, frameInterval);
+    }
+
+    /// <summary>
+    /// The same pass over any <see cref="IFrameSource"/>, a recording or a live camera, so both go through
+    /// one pipeline. The caller keeps ownership of <paramref name="source"/>. A source without an end runs
+    /// until <paramref name="maxFrames"/> or <paramref name="cancellation"/> stops it.
+    /// </summary>
+    /// <param name="readAhead">
+    /// Frames decoded and prepared ahead of the network. Two keep the GPU busy on a recording; live, each one
+    /// waiting when the analysis is behind only adds a frame's delay (<c>docs/foosball/live.md</c>), so 1.
+    /// </param>
+    /// <param name="onObservation">
+    /// Gets every analysed frame as the engine's input, to count a match while it runs (<see cref="FoosballMatch"/>),
+    /// with the frame's <see cref="VideoFrame.CapturedAt"/>, to measure the delay. Called on the analysis thread.
+    /// </param>
+    public static AnalysisSummary Run(IFrameSource source, string? renderPath, string? worldStatePath, AnalysisConfigs configs,
+        IFoosballDetector detector, int stride = 1, int maxFrames = 0, Action<Mat, AnalysisProgress>? onFrame = null,
+        CancellationToken cancellation = default, TimeSpan frameInterval = default, int readAhead = 2,
+        Action<FrameObservation, TimeSpan?>? onObservation = null)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThan(stride, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(readAhead, 1);
         var table = TableModel.Load(configs.Table);
         var options = TrackerOptions.Load(configs.Tracker);
-        using var source = new VideoFileFrameSource(video);
         var calibration = TableCalibration.Load(configs.Calibration, new Size(source.Width, source.Height), table);
         var ballTracker = new BallTracker(calibration, FoosballEngineConfig.Load(configs.Engine, table), options);
         var ballOverlay = new TrackOverlay(ballTracker, options.TrailSeconds, new BallSpeedMeter(options.Speed));
@@ -127,10 +159,9 @@ public static class FoosballAnalysis
         using var dump = worldStatePath is null ? null : new WorldStateJsonl(new StreamWriter(worldStatePath),
             new WorldStateJsonl.Header(source.Fps, stride, table.Length, table.Width, NormalizedCoords: false), ownsWriter: true);
 
-        int total;
-        using (var probe = new VideoCapture(video))
-            total = (int)probe.Get(VideoCaptureProperties.FrameCount);
-        var planned = maxFrames > 0 ? Math.Min(maxFrames, (total + stride - 1) / stride) : (total + stride - 1) / stride;
+        // 0 when neither the source nor maxFrames bounds the run.
+        var fromSource = source.FrameCount is { } total ? (int)((total + stride - 1) / stride) : 0;
+        var planned = maxFrames > 0 && fromSource > 0 ? Math.Min(maxFrames, fromSource) : Math.Max(maxFrames, fromSource);
 
         int processed = 0, measured = 0, predicted = 0, lost = 0;
         var rodMeasured = new int[table.Rods.Count];
@@ -141,11 +172,11 @@ public static class FoosballAnalysis
         var clock = Stopwatch.StartNew();
         TimeSpan? lastShown = null;
 
-        // Decoding and letterboxing on their own thread, a few frames ahead, so the GPU is not left
+        // Decoding and letterboxing on their own thread, readAhead frames ahead, so the GPU is not left
         // waiting for the CPU. The small bound keeps memory flat; the reader also stops on its own after
         // maxFrames, since nothing would take more.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        using var queue = new BlockingCollection<(VideoFrame Frame, DetectorInput? Input)>(boundedCapacity: 2);
+        using var queue = new BlockingCollection<(VideoFrame Frame, DetectorInput? Input)>(boundedCapacity: readAhead);
         var reader = Task.Factory.StartNew(
             () => ReadAhead(source, detector, stride, maxFrames, queue, decodeTime, stop.Token),
             stop.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -177,7 +208,12 @@ public static class FoosballAnalysis
                     var rods = rodTracker.Step(detections, frame.Timestamp);
                     for (var i = 0; i < rods.Count; i++)
                         if (rods[i].Measured) rodMeasured[i]++;
-                    dump?.Append(ObservationBuilder.Build(frame.Index, frame.Timestamp, ball, rods));
+                    if (dump is not null || onObservation is not null)
+                    {
+                        var observation = ObservationBuilder.Build(frame.Index, frame.Timestamp, ball, rods);
+                        dump?.Append(observation);
+                        onObservation?.Invoke(observation, frame.CapturedAt);
+                    }
                     ballOverlay.Record(ball, frame.Timestamp);
                     trackTime.Stop();
 
@@ -197,7 +233,7 @@ public static class FoosballAnalysis
                     {
                         lastShown = clock.Elapsed;
                         liveTime.Start();
-                        onFrame!(frame.Image, new AnalysisProgress(processed, Math.Max(planned, processed),
+                        onFrame!(frame.Image, new AnalysisProgress(processed, planned > 0 ? Math.Max(planned, processed) : 0,
                             processed / Math.Max(clock.Elapsed.TotalSeconds, 1e-6)));
                         liveTime.Stop();
                     }
@@ -232,7 +268,7 @@ public static class FoosballAnalysis
     }
 
     /// <summary>The reading thread: decodes, skips by stride, prepares the detector's input and queues both.</summary>
-    private static void ReadAhead(VideoFileFrameSource source, IFoosballDetector detector, int stride, int maxFrames,
+    private static void ReadAhead(IFrameSource source, IFoosballDetector detector, int stride, int maxFrames,
         BlockingCollection<(VideoFrame, DetectorInput?)> queue, Stopwatch decodeTime, CancellationToken stop)
     {
         try

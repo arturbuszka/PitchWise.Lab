@@ -92,6 +92,100 @@ The analysis goes to a folder next to the video, `game.foosball/`:
 | `session.json` | Which video the analysis belongs to |
 | `calibration.json`, `table.json`, `engine.json`, `tracker.json` | Copies of the configs used, so the folder still describes that run after the configs change |
 
+## A live match
+
+`PitchWise.Foosball.Host` runs all evening: it plays matches from the camera, one after another, and serves the
+scoreboard for the TV and a page to choose the players. It needs an NVIDIA GPU to keep up, and ffmpeg to record the matches.
+
+1. Calibrate the camera's picture. Do it again whenever the camera or the table has moved, even by a centimetre:
+
+   ```bash
+   mkdir -p data/foosball
+   dotnet run --project src/PitchWise.Cli -c Release -- foosball camera --seconds 5 --snapshot data/foosball/camera.png
+   dotnet run --project src/PitchWise.Cli -c Release -- \
+       foosball calibrate data/foosball/camera.png data/foosball/camera.calib.json x1,y1 x2,y2 x3,y3 x4,y4
+   ```
+
+2. Start the program, with the CUDA libraries on the path:
+
+   ```bash
+   export LD_LIBRARY_PATH="$(ls -d ~/cuda12-libs/lib/python3*/site-packages/nvidia/*/lib | paste -sd:)"
+   dotnet run --project src/PitchWise.Foosball.Host -c Release
+   ```
+
+3. Open the scoreboard on the TV, connected to this computer over HDMI as a second screen (extended, not mirrored).
+   A profile of its own keeps it apart from the Firefox you use on the laptop (Alt+F4 closes it):
+
+   ```bash
+   mkdir -p ~/.cache/pitchwise/tv-firefox
+   firefox --new-instance --profile ~/.cache/pitchwise/tv-firefox --kiosk --kiosk-monitor 1 http://localhost:5000
+   ```
+
+   The number is the monitor; try 0 if it opens on the laptop's screen.
+
+4. Open `http://localhost:5000/players` in an ordinary window on the laptop and choose who plays yellow and who red.
+
+5. Start a match with the button on either page. On the TV page Space and Enter do the same, once that window has been
+   clicked: the keyboard goes to the window used last. The players' page has no such keys, so typing a nick never starts
+   a match. The button also ends a match early, on a second press within 4 seconds.
+
+The TV page shows the score, the last shot, the fastest shot of the match, the evening's fastest shots and who won the most
+matches. Between matches the last score stays, until someone starts the next one or changes the players. Both pages need
+no internet and may be closed, refreshed or opened late at any time: they get the whole current state when they connect,
+and the match does not depend on them.
+
+### Replays
+
+After each goal the TV plays its clip once, in slow motion, with the score above the picture, and goes back to the
+scoreboard. It begins 2 to 4 s after the goal, when the clip is saved, and takes about 6 s. A newer goal takes the place of
+the one being shown. After the goal that ends a match the page says at once who won; the replay follows, and the next match
+can be started from then on.
+
+Space, Enter or a click puts the replay away; the keys still do what they always do. A page refreshed during a replay shows
+the scoreboard, and so does one whose video does not play. If the replays run into the game, make them shorter or faster
+with the `replay...` settings in `live.json`; `"replay": false` turns them off and keeps the clips. A longer
+`clipSecondsBefore` makes them begin later. The page can get only the clips from the matches folder, no other file.
+
+### Players
+
+A match may be played without choosing anyone, or with only one player; a side without a nick is shown as its color and
+saved without a name. The players stay for the next match, so for a rematch just start it, but the next guests have to
+change them. After a restart of the program nobody is chosen. A change during a match corrects that match, all of it, so
+a nick can be added after the start.
+
+A nick has up to 16 characters: letters (Latin, Greek, Cyrillic), digits, spaces and `- _ .`; Ala and ala are one person.
+The last 200 are remembered in `nicks.json` in the matches folder. To remove one, stop the program and delete its line.
+
+Who played is saved in the match's folder in `players.json`, and with the statistics in `result.json`. To correct a match
+later, edit its `players.json` and run `foosball stats` on the folder. The one with more goals wins, also when time or the
+button ended the match; a draw is nobody's win.
+
+### Saved matches
+
+A match ends at `goalsToWin` goals, after `maxMinutes`, with the button, or on Ctrl+C, which also ends the program; the
+match is saved in every case. These settings are in `configs/foosball/live.json`. Each match gets a folder in `data/matches/`
+with the files of an analysis and `match.avi`, every frame of the camera at 120 fps, about 1 GB a minute. Times in
+`world_state.jsonl` and `result.json` are positions in that recording. `"record": false` turns it off; then, or when
+recording fails during the match, a match from the camera has no `session.json`.
+Each goal also gets a video in the match's folder, `clips/goal-01.mp4` and so on, from 2 s before the ball crosses the line
+to 1 s after it, or to the end of the match. They are 120 fps, for slow motion, about 6 MB each, and any browser plays them.
+`clips/clips.json` lists them with the time and side of the goal; `foosball stats` leaves both alone. `"clips": false` turns
+them off, and the replays with them; the length and quality are the `clip...` settings in `live.json`.
+
+If the camera fails, the page says that the match broke off, the log says why, and the next match can be started once the
+camera is back. The folder keeps `world_state.jsonl`; `foosball stats` makes the result from it.
+
+The evening's ranking is read from the matches saved in `data/matches/` since `eveningStartHour`, so it survives a
+restart. To take a match out of it, move its folder elsewhere.
+
+`url` in `live.json` lets only this computer open the page. `http://0.0.0.0:5000` lets in the whole network, but the
+buttons have no password, so anyone there could start and end matches and change the players.
+
+`--video <recording>` plays an MJPEG recording in place of the camera, at its own speed, to try things out without
+playing. Its calibration is `<recording>.calib.json`, or the one given with `--calib`. The first match starts by itself,
+and the button plays the recording again. These matches go to `data/matches-video/`, so they stay out of the ranking of
+the real ones; with `record` on, the 2-minute test recording takes about 2 GB each time.
+
 ## Options
 
 These go after the command. `detect` takes only `--detector`, `--stride` and `--max-frames`.

@@ -18,11 +18,14 @@ public sealed class VideoFileFrameSource : IFrameSource
         Fps = _capture.Fps;
         Width = _capture.FrameWidth;
         Height = _capture.FrameHeight;
+        // Read from the container, so an estimate for some formats; only progress depends on it.
+        FrameCount = (long)_capture.Get(VideoCaptureProperties.FrameCount);
     }
 
     public double Fps { get; }
     public int Width { get; }
     public int Height { get; }
+    public long? FrameCount { get; }
 
     public IEnumerable<VideoFrame> ReadFrames()
     {

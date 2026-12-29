@@ -3,6 +3,7 @@ using OpenCvSharp;
 using PitchWise.Engine;
 using PitchWise.Foosball.Vision.Analysis;
 using PitchWise.Foosball.Vision.Detection;
+using PitchWise.Foosball.Vision.Frames;
 
 namespace PitchWise.Foosball.Tests;
 
@@ -77,6 +78,91 @@ public sealed class FoosballAnalysisTests : IDisposable
         Assert.True(File.Exists(Path.Combine(folder, AnalysisFolder.SessionFile)));
         Assert.Equal(withRender, File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile)).Skip(1));
         Assert.Equal(1, shown); // only the first frame, the interval never passes
+    }
+
+    [Fact]
+    public void AnEndlessSourceGivesTheSameObservationsWithUnknownProgress()
+    {
+        var folder = AnalysisFolder.ForVideo(_video);
+        FoosballAnalysis.RunToFolder(_video, folder, _configs, new MovingBall(), writeRender: false);
+        var fromFile = File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile));
+        var worldState = Path.Combine(_dir, "camera.jsonl");
+        var progress = new List<AnalysisProgress>();
+
+        using (var source = new UncountedSource(new VideoFileFrameSource(_video)))
+            FoosballAnalysis.Run(source, null, worldState, _configs, new MovingBall(), onFrame: (_, p) => progress.Add(p));
+
+        Assert.Equal(fromFile, File.ReadAllLines(worldState));
+        Assert.Equal(Frames, progress.Count);
+        Assert.All(progress, p => Assert.Equal((0, 0.0), (p.Planned, p.Fraction)));
+    }
+
+    [Fact]
+    public void ALiveSourceOneFrameAheadGivesTheSameWorldStateAsTheRecording()
+    {
+        var folder = AnalysisFolder.ForVideo(_video);
+        FoosballAnalysis.RunToFolder(_video, folder, _configs, new MovingBall(), stride: 2, writeRender: false);
+        var worldState = Path.Combine(_dir, "live.jsonl");
+
+        // A queue for every frame, so none is dropped however the threads run.
+        using (var source = new LiveFrameSource(new VideoFileFrameSource(_video), stride: 2, queueLength: Frames, gapPeriods: 1.5))
+            FoosballAnalysis.Run(source, null, worldState, _configs, new MovingBall(), stride: 2, readAhead: 1);
+
+        Assert.Equal(File.ReadAllLines(Path.Combine(folder, AnalysisFolder.WorldStateFile)), File.ReadAllLines(worldState));
+    }
+
+    [Fact]
+    public void EveryAnalysedFrameIsGivenAsAnObservationWithItsCaptureTime()
+    {
+        var worldState = Path.Combine(_dir, "observed.jsonl");
+        var observed = new List<(FrameObservation Observation, TimeSpan? CapturedAt)>();
+
+        using (var source = new LiveFrameSource(new VideoFileFrameSource(_video), stride: 2, queueLength: Frames, gapPeriods: 1.5))
+            FoosballAnalysis.Run(source, null, worldState, _configs, new MovingBall(), stride: 2, readAhead: 1,
+                onObservation: (observation, capturedAt) => observed.Add((observation, capturedAt)));
+
+        var written = WorldStateReplay.ReadObservations(worldState).ToList();
+        Assert.Equal(Frames / 2, observed.Count);
+        Assert.Equal(written.Select(o => o.FrameIndex), observed.Select(o => o.Observation.FrameIndex));
+        Assert.All(written.Zip(observed), pair =>
+        {
+            Assert.Equal(pair.First.TimestampSeconds, pair.Second.Observation.TimestampSeconds, 6);
+            Assert.Equal(pair.First.Ball.X, pair.Second.Observation.Ball.X, 6);
+            Assert.Equal(pair.First.Players.Count, pair.Second.Observation.Players.Count);
+        });
+        Assert.All(observed, o => Assert.True(o.CapturedAt <= VideoFrame.MonotonicNow)); // false for null too
+    }
+
+    [Fact]
+    public void ARecordingsObservationsHaveNoCaptureTimeAndNeedNoWorldStateFile()
+    {
+        var captured = new List<TimeSpan?>();
+
+        using (var source = new VideoFileFrameSource(_video))
+            FoosballAnalysis.Run(source, null, null, _configs, new MovingBall(), onObservation: (_, at) => captured.Add(at));
+
+        Assert.Equal(Frames, captured.Count);
+        Assert.All(captured, at => Assert.Null(at));
+    }
+
+    [Fact]
+    public void RejectsReadingAheadLessThanOneFrame()
+    {
+        using var source = new VideoFileFrameSource(_video);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            FoosballAnalysis.Run(source, null, null, _configs, new MovingBall(), readAhead: 0));
+    }
+
+    [Fact]
+    public void MaxFramesBoundsTheProgressOfAnEndlessSource()
+    {
+        var progress = new List<AnalysisProgress>();
+
+        using (var source = new UncountedSource(new VideoFileFrameSource(_video)))
+            FoosballAnalysis.Run(source, null, null, _configs, new MovingBall(), maxFrames: 5, onFrame: (_, p) => progress.Add(p));
+
+        Assert.Equal(5, progress.Count);
+        Assert.Equal((5, 1.0), (progress[^1].Planned, progress[^1].Fraction));
     }
 
     [Fact]
@@ -208,6 +294,17 @@ public sealed class FoosballAnalysisTests : IDisposable
         }
 
         public void Dispose() { }
+    }
+
+    /// <summary>A recording that hides its length, as a live camera would.</summary>
+    private sealed class UncountedSource(IFrameSource inner) : IFrameSource
+    {
+        public double Fps => inner.Fps;
+        public int Width => inner.Width;
+        public int Height => inner.Height;
+        public long? FrameCount => null;
+        public IEnumerable<VideoFrame> ReadFrames() => inner.ReadFrames();
+        public void Dispose() => inner.Dispose();
     }
 
     private sealed class MovingBall : IFoosballDetector

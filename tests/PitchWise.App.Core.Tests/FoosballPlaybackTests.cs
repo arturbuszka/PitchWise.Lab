@@ -16,7 +16,10 @@ public sealed class FoosballPlaybackTests : IDisposable
 
     private readonly string _folder = Directory.CreateTempSubdirectory("foosball-playback-").FullName;
 
-    public FoosballPlaybackTests()
+    public FoosballPlaybackTests() => Write(stride: 1);
+
+    /// <summary>The recording, and an analysis of every <paramref name="stride"/>-th frame of it, as a live match has at stride 2.</summary>
+    private void Write(int stride)
     {
         var video = Path.Combine(_folder, "clip.avi");
         using (var writer = new VideoWriter(video, FourCC.MJPG, Fps, new Size(800, 600)))
@@ -38,8 +41,8 @@ public sealed class FoosballPlaybackTests : IDisposable
             """{ "imageWidth": 800, "imageHeight": 600, "corners": [[100,100],[700,100],[700,450],[100,450]] }""");
         new AnalysisFolder(video).Save(_folder);
         using var dump = WorldStateJsonl.TryCreate(Path.Combine(_folder, AnalysisFolder.WorldStateFile),
-            new WorldStateJsonl.Header(Fps, 1, 0.585, 0.342, false))!;
-        for (var i = 0; i < Frames; i++)
+            new WorldStateJsonl.Header(Fps, stride, 0.585, 0.342, false))!;
+        for (var i = 0; i < Frames; i += stride)
             dump.Append(new FrameObservation(i, i / Fps, [], new BallObservation(0.3, 0.17, 0.9, true), false));
     }
 
@@ -57,6 +60,24 @@ public sealed class FoosballPlaybackTests : IDisposable
             Assert.InRange(image.At<Vec3b>(300, 400).Item0, index * 8 - 4, index * 8 + 4);
         }
         Assert.False(renderer.Render(Frames, image));
+    }
+
+    [Fact]
+    public void AtStride2EveryFrameOfTheRecordingPlaysWithItsTime()
+    {
+        Write(stride: 2); // the last observation is frame 28, so frame 29 is past the analysis
+
+        using var vm = new FoosballPlayerViewModel(FoosballFrameRenderer.Open(_folder), "clip", new InlineDispatcher(), new InstantClock());
+        var shown = new List<int>();
+        vm.FrameReady += f => { lock (shown) shown.Add(f.Index); };
+
+        Assert.Equal(Frames - 1, vm.FrameCount);
+        vm.CurrentFrame = 27;
+        WaitUntil(() => Count(shown) == 1);
+        Assert.Contains("00:00.900", vm.PositionText); // frame 27 of 30 fps, not the 27th observation
+        vm.TogglePlayCommand.Execute(null);
+        WaitUntil(() => vm.CurrentFrame == Frames - 2);
+        Assert.Contains("frame 29/29", vm.PositionText);
     }
 
     [Fact]

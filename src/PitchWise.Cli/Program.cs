@@ -69,6 +69,10 @@ var foosballTracker = TakeOption("--tracker") ?? FoosballCommands.DefaultTracker
 var foosballRules = TakeOption("--rules") ?? FoosballCommands.DefaultRulesConfig;
 // foosball analyze: skip render.mp4, which PitchWise.App does not need
 var foosballNoRender = argList.Remove("--no-render");
+// foosball camera: camera settings, how long to measure, a frame to keep
+var foosballCamera = TakeOption("--camera") ?? FoosballCommands.DefaultCameraConfig;
+var foosballSeconds = double.Parse(TakeOption("--seconds") ?? "600", System.Globalization.CultureInfo.InvariantCulture);
+var foosballSnapshot = TakeOption("--snapshot");
 configPath ??= File.Exists("configs/soccernet.yaml") ? "configs/soccernet.yaml" : null;
 var config = PipelineConfig.Load(configPath);
 if (configPath is not null)
@@ -104,6 +108,7 @@ return args switch
         FoosballCommands.Stats(folder, foosballEngine, foosballRules),
     ["foosball", "calibrate", var video, var calib, var c1, var c2, var c3, var c4] =>
         FoosballCommands.Calibrate(video, calib, foosballTable, [c1, c2, c3, c4]),
+    ["foosball", "camera"] => FoosballCommands.Camera(foosballCamera, foosballSeconds, foosballSnapshot),
     ["eval-combine", var output, .. var inputs] when inputs.Length > 0 => EvalCombine(output, inputs),
     _ => Usage(),
 };
@@ -134,6 +139,9 @@ int Usage()
                                                                         (--engine <json>, --rules <json>)
           foosball calibrate <video> <calib.json> x1,y1 x2,y2 x3,y3 x4,y4   table homography from playfield corners
                                                                         (0,0),(L,0),(L,W),(0,W); writes calib.jpg preview (--table <json>)
+          foosball camera                          reads the live camera and checks for a stable frame rate
+                                                                        (--camera <json>, --seconds <n> default 600,
+                                                                         --snapshot <frame.png>)
         """);
     return 1;
 }

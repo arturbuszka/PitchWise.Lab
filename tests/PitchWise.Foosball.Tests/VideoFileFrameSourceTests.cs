@@ -32,6 +32,7 @@ public sealed class VideoFileFrameSourceTests : IDisposable
         Assert.Equal(Fps, source.Fps, 0.01);
         Assert.Equal(64, source.Width);
         Assert.Equal(48, source.Height);
+        Assert.Equal(Frames, source.FrameCount);
     }
 
     [Fact]
