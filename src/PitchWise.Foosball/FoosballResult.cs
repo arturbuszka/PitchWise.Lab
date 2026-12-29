@@ -23,8 +23,9 @@ public sealed record Score(int Left, int Right);
 /// <summary>One player's match at a glance, gathered from the sections above for programs that show it (TV, App).</summary>
 /// <param name="PossessionShare">Of the time the ball was visible, see <see cref="PossessionReport"/>.</param>
 /// <param name="HalfShare">Of the time in the heatmap, the ball on this player's half: how much they were pressed.</param>
+/// <param name="Nick">Null when nobody was chosen, and in results from before the nicks. See <see cref="MatchPlayers"/>.</param>
 public sealed record PlayerSummary(int Goals, int Shots, int OnTarget, double? FastestKmh, double PossessionSeconds,
-    double PossessionShare, double HalfShare);
+    double PossessionShare, double HalfShare, string? Nick = null);
 
 public sealed record Players(PlayerSummary Left, PlayerSummary Right);
 
@@ -75,6 +76,12 @@ public sealed record FoosballResult(
         match.Finish();
         return match.Result(fps, stride);
     }
+
+    /// <summary>The same statistics with the players' nicks.</summary>
+    public FoosballResult WithPlayers(MatchPlayers players) => this with
+    {
+        Players = new Players(Players.Left with { Nick = players.Left }, Players.Right with { Nick = players.Right }),
+    };
 
     /// <summary>The dump's first line, which <see cref="WorldStateReplay.ReadObservations"/> checks but does not return.</summary>
     private static (double Fps, int Stride) ReadHeader(string worldStatePath)

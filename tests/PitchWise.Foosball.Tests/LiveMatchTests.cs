@@ -151,13 +151,48 @@ public sealed class LiveMatchTests : IDisposable
         Assert.Empty(FoosballResult.Load(Path.Combine(_folder, AnalysisFolder.ResultFile)).Shots);
     }
 
+    [Fact]
+    public void SavesTheNicksWithTheStatisticsAsTheyAreAtTheEnd()
+    {
+        var players = new MatchPlayers("Ala", null);
+        _detector.OnFrame = n => { if (n == 100) players = new MatchPlayers("Ala", "Olek"); };
+
+        Play(new TableCamera(_detector, count: 600), players: () => players);
+
+        var saved = FoosballResult.Load(Path.Combine(_folder, AnalysisFolder.ResultFile)).Players;
+        Assert.Equal(("Ala", "Olek"), (saved.Left.Nick, saved.Right.Nick));
+        Assert.True(saved.Left.Goals > 0);
+        Assert.Equal(new MatchPlayers("Ala", "Olek"), MatchPlayers.Load(_folder));
+    }
+
+    [Fact]
+    public void AMatchTheCameraBrokeOffKeepsItsNicks()
+    {
+        var players = new MatchPlayers("Ala", "Olek");
+
+        Assert.Throws<IOException>(() => Play(new TableCamera(_detector, count: 100, failure: new IOException("unplugged")), players: () => players));
+
+        Assert.Equal(players, MatchPlayers.Load(_folder));
+    }
+
+    [Fact]
+    public void NicksThatCannotBeSavedDoNotStopTheMatch()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, AnalysisFolder.PlayersFile)); // a folder in the file's place
+
+        Play(new TableCamera(_detector, count: 600), players: () => new MatchPlayers("Ala", "Olek"));
+
+        Assert.Equal("Ala", FoosballResult.Load(Path.Combine(_folder, AnalysisFolder.ResultFile)).Players.Left.Nick);
+    }
+
     private MatchReport Play(TableCamera camera, int goalsToWin = 10, double maxMinutes = 15, string? video = null,
-        bool record = false, CancellationToken stop = default, Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null)
+        bool record = false, CancellationToken stop = default, Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null,
+        Func<MatchPlayers>? players = null)
     {
         // Room for the few frames the camera may be ahead, so none is dropped however the threads run.
         var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, record, RecordQueueLength: 1000, _configs.Calibration,
             Url: "http://localhost:5000", EveningStartHour: 6, RankingSize: 5);
-        return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, 1.5, _detector, _folder, video, stop, onUpdate);
+        return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, 1.5, _detector, _folder, video, stop, onUpdate, players);
     }
 
     /// <summary>120 fps by its timestamps, but as fast as the detector takes the frames.</summary>

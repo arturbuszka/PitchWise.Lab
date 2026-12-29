@@ -28,15 +28,18 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
     /// <param name="stop">Ends the match early; it is still saved.</param>
     /// <param name="onUpdate">Gets new shots and goals with the score and the capture time of the frame that decided them (null at the
     /// end of the match). Called on the analysis thread, so it must be quick and must not throw.</param>
+    /// <param name="players">Who is playing. Asked again at the end, so a nick chosen during the match still counts; must be quick
+    /// and must not throw.</param>
     /// <exception cref="IOException">The camera failed. <c>world_state.jsonl</c> stays, up to that moment.</exception>
     public MatchReport Play(IFrameSource camera, double gapPeriods, IFoosballDetector detector, string folder, string? video, CancellationToken stop,
-        Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null)
+        Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null, Func<MatchPlayers>? players = null)
     {
         using var source = new LiveFrameSource(camera, options.Stride, options.QueueLength, gapPeriods);
         var table = TableModel.Load(configs.Table);
         var match = new FoosballMatch(FoosballEngineConfig.Load(configs.Engine, table), table, ShotOptions.Load(configs.Rules),
             GoalOptions.Load(configs.Rules), HeatmapOptions.Load(configs.Rules), TrackerOptions.Load(configs.Tracker).Speed);
         Directory.CreateDirectory(folder);
+        SavePlayers(folder, players?.Invoke()); // already now, in case the program does not live to the end
         var recording = Path.Combine(folder, AnalysisFolder.RecordingFile);
         using var recorder = options.Record ? new MatchRecorder(recording, source.Fps, options.RecordQueueLength) : null;
         source.OnFrame = recorder is null ? null : recorder.Add;
@@ -45,38 +48,62 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
         MatchEnd? end = null;
         var delays = new List<double>();
         using var stopping = stop.Register(source.Stop);
-        var summary = FoosballAnalysis.Run(source, null, Path.Combine(folder, AnalysisFolder.WorldStateFile), configs, detector,
-            options.Stride, readAhead: 1, onObservation: (observation, capturedAt) =>
-            {
-                var update = match.Add(observation);
-                Log(update, match.Score);
-                if (update != MatchUpdate.Empty) onUpdate?.Invoke(update, match.Score, capturedAt);
-                if (capturedAt is { } at) delays.Add((VideoFrame.MonotonicNow - at).TotalMilliseconds);
-
-                if (!warned && recorder?.Error is { } error)
+        AnalysisSummary summary;
+        MatchPlayers? played;
+        try
+        {
+            summary = FoosballAnalysis.Run(source, null, Path.Combine(folder, AnalysisFolder.WorldStateFile), configs, detector,
+                options.Stride, readAhead: 1, onObservation: (observation, capturedAt) =>
                 {
-                    warned = true;
-                    logger.LogWarning("The recording failed, the match goes on without it: {Error}", error);
-                }
+                    var update = match.Add(observation);
+                    Log(update, match.Score);
+                    if (update != MatchUpdate.Empty) onUpdate?.Invoke(update, match.Score, capturedAt);
+                    if (capturedAt is { } at) delays.Add((VideoFrame.MonotonicNow - at).TotalMilliseconds);
 
-                if (end is not null) return;
-                if (options.GoalsToWin > 0 && Math.Max(match.Score.Left, match.Score.Right) >= options.GoalsToWin)
-                    end = MatchEnd.GoalsReached;
-                else if (observation.TimestampSeconds >= options.MaxMinutes * 60)
-                    end = MatchEnd.TimeUp;
-                if (end is not null) source.Stop();
-            });
+                    if (!warned && recorder?.Error is { } error)
+                    {
+                        warned = true;
+                        logger.LogWarning("The recording failed, the match goes on without it: {Error}", error);
+                    }
+
+                    if (end is not null) return;
+                    if (options.GoalsToWin > 0 && Math.Max(match.Score.Left, match.Score.Right) >= options.GoalsToWin)
+                        end = MatchEnd.GoalsReached;
+                    else if (observation.TimestampSeconds >= options.MaxMinutes * 60)
+                        end = MatchEnd.TimeUp;
+                    if (end is not null) source.Stop();
+                });
+        }
+        finally
+        {
+            // Also when the camera failed: foosball stats can still make a result of such a match.
+            played = players?.Invoke();
+            SavePlayers(folder, played);
+        }
         var last = match.Finish();
         Log(last, match.Score);
         if (last != MatchUpdate.Empty) onUpdate?.Invoke(last, match.Score, null);
 
-        var result = match.Result(source.Fps, options.Stride);
+        var result = match.Result(source.Fps, options.Stride).WithPlayers(played ?? MatchPlayers.None);
         var recorded = recorder?.Finish();
         // A broken recording is not worth opening with the match, so then there is no session.json.
         FoosballAnalysis.SaveFolder(folder, configs, result, recorded is { Error: null } ? recording : video);
         return new MatchReport(end ?? (stop.IsCancellationRequested ? MatchEnd.Stopped : MatchEnd.SourceEnded),
             result, summary, source.Dropped, Spread.Of(delays), recorded,
             source.CameraReport());
+    }
+
+    /// <summary>A nick that cannot be written is not worth stopping a match.</summary>
+    private void SavePlayers(string folder, MatchPlayers? players)
+    {
+        try
+        {
+            players?.Save(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("The players of {Folder} were not saved: {Error}", folder, e.Message);
+        }
     }
 
     private void Log(MatchUpdate update, Score score)

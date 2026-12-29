@@ -195,9 +195,11 @@ static class FoosballCommands
         }
         var table = TableModel.Load(Path.Combine(folder, AnalysisFolder.TableFile));
         var speed = TrackerOptions.Load(Path.Combine(folder, AnalysisFolder.TrackerFile)).Speed;
+        var players = MatchPlayers.Load(folder); // world_state.jsonl knows only the sides
         var heatmap = HeatmapOptions.Load(rulesConfig);
         var result = FoosballResult.FromWorldState(worldState, FoosballEngineConfig.Load(engineConfig, table), table,
-            ShotOptions.Load(rulesConfig), GoalOptions.Load(rulesConfig), heatmap, speed);
+            ShotOptions.Load(rulesConfig), GoalOptions.Load(rulesConfig), heatmap, speed)
+            .WithPlayers(players);
         Snapshot(engineConfig, Path.Combine(folder, AnalysisFolder.EngineFile));
         Snapshot(rulesConfig, Path.Combine(folder, AnalysisFolder.RulesFile));
         result.Save(Path.Combine(folder, AnalysisFolder.ResultFile));
@@ -217,9 +219,13 @@ static class FoosballCommands
     /// <summary>The <c>players</c> block as a table, then the goals one by one.</summary>
     private static void PrintSummary(FoosballResult result)
     {
-        Console.WriteLine("player  goals  shots (on target)  fastest     possession      own half");
-        foreach (var (name, p) in new[] { ("Left", result.Players.Left), ("Right", result.Players.Right) })
-            Console.WriteLine($"{name,-6}  {p.Goals,5}  {p.Shots,5} ({p.OnTarget,2})        " +
+        string Name(string side, PlayerSummary p) => p.Nick is null ? side : $"{side} ({p.Nick})";
+        (string Name, PlayerSummary Summary)[] rows =
+            [(Name("Left", result.Players.Left), result.Players.Left), (Name("Right", result.Players.Right), result.Players.Right)];
+        var width = Math.Max(6, rows.Max(r => r.Name.Length));
+        Console.WriteLine($"{"player".PadRight(width)}  goals  shots (on target)  fastest     possession      own half");
+        foreach (var (name, p) in rows)
+            Console.WriteLine($"{name.PadRight(width)}  {p.Goals,5}  {p.Shots,5} ({p.OnTarget,2})        " +
                               $"{(p.FastestKmh is double kmh ? $"{kmh,4:F1} km/h" : "   --    "),-10}  " +
                               $"{p.PossessionSeconds,5:F1} s ({100 * p.PossessionShare,4:F1}%)  {100 * p.HalfShare,5:F1}%");
         Console.WriteLine($"goals: Left {result.Score.Left} - {result.Score.Right} Right");
