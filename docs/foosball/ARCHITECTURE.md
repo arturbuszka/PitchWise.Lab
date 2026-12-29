@@ -374,8 +374,8 @@ Do tego czasu dane zbieramy na stole testowym.
     meczu, a powtórka ma być możliwa od razu.
   - [x] 6.5b `ClipWriter`: fragment wokół podanej chwili jako MP4 (H.264, 120 fps, do zwalniania), kodowany przez ffmpeg
     w osobnym wątku z niskim priorytetem. Nieudany klip to tylko brak klipu.
-  - [x] 6.5c Host: `clips/goal-01.mp4` i lista `clips/clips.json` w folderze meczu, od 4 s przed linią do 1 s po niej
-    (klucze `clip…` w `live.json`). Klip gola, który kończy mecz, kończy się razem z meczem.
+  - [x] 6.5c Host: `clips/goal-01.mp4` i lista `clips/clips.json` w folderze meczu, od 4 s (od 6.6d 2 s) przed linią
+    do 1 s po niej (klucze `clip…` w `live.json`). Klip gola, który kończy mecz, kończy się razem z meczem.
   - [x] 6.5d Cały mecz z nagrania: trzy gole, trzy klipy, bez zgubionych klatek (`live.md`). Z kamerą do sprawdzenia.
 - [ ] **6.6 Powtórka gola na TV**
   - Cel: po golu goście widzą krótką powtórkę w zwolnionym tempie.
@@ -389,7 +389,8 @@ Do tego czasu dane zbieramy na stole testowym.
     meczu i numer gola, a ścieżkę składa z nich Host (`ClipFiles`), więc nagrania i nicki są niedostępne.
   - [x] 6.6c Powtórka na stronie TV (`replay.js`). Obraz pojawia się dopiero, gdy wideo gra, a limit czasu go chowa. Strona
     odtwarza tylko klip, który pojawił się po jej połączeniu, więc po odświeżeniu widać tablicę.
-  - [ ] 6.6d Wynik od razu po ostatnim golu (faza `Saving`).
+  - [x] 6.6d Wynik od razu po ostatnim golu: `onEnd` w `LiveMatch.Play` i faza `Saving`, w której Host kończy pliki meczu,
+    więc przycisku nowego meczu jeszcze nie ma. `clipSecondsBefore` 2 zamiast 4 s, żeby powtórka ruszała szybciej.
   - [ ] 6.6e Całe nagranie: opóźnienie z powtórką i bez niej.
 
 ### Etap 7 — Integracja z PitchWise.Platform

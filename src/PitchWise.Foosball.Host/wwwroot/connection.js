@@ -70,8 +70,9 @@ class MatchButton {
   update(state) {
     const phase = state?.phase ?? null;
     if (phase === this.#phase) return;
+    // The match ended when saving began: whoever presses now has seen that.
+    if (this.#phase !== "saving") this.#phaseSince = performance.now();
     this.#phase = phase;
-    this.#phaseSince = performance.now();
     this.#reset();
   }
 
@@ -93,7 +94,7 @@ class MatchButton {
     clearTimeout(this.#sureTimer);
     this.#sureTimer = null;
     this.#button.classList.remove("sure");
-    this.#button.hidden = this.#phase === null || this.#phase === "starting";
+    this.#button.hidden = [null, "starting", "saving"].includes(this.#phase);
     this.#button.textContent = this.#phase === "playing" ? "Zakończ mecz" : this.#startText;
   }
 }

@@ -20,9 +20,9 @@
 
   // A video of each goal, clips/goal-01.mp4 and so on in the match's folder: 120 fps, for slow motion. From before the
   // ball crosses the goal line to after it, or to the end of the match. Works without "record", but needs ffmpeg too.
-  // The frames wait in memory, 15-30 MB a second. libopenh264 leaves the GPU to the analysis; browsers play its files.
+  // Longer clips take longer to encode, and the replay on the TV waits for that. The frames wait in memory, 15-30 MB a second. libopenh264 leaves the GPU to the analysis; browsers play its files.
   "clips": true,
-  "clipSecondsBefore": 4,
+  "clipSecondsBefore": 2,
   "clipSecondsAfter": 1,
   "clipEncoder": "libopenh264",
   "clipBitrateKbps": 8000,

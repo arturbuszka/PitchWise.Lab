@@ -38,7 +38,7 @@ function statusText(s) {
   if (!s.score) return s.players.left || s.players.right ? "Zaraz gramy!" : s.evening.matches ? "Kto następny?" : "Czekamy na pierwszy mecz";
   const { left, right } = s.score;
   const winner = left > right ? s.players.left ?? "żółty" : s.players.right ?? "czerwony";
-  return (left === right ? "Remis." : `Wygrywa ${winner}!`) + " Kto następny?";
+  return (left === right ? "Remis." : `Wygrywa ${winner}!`) + (s.phase === "saving" ? "" : " Kto następny?");
 }
 
 function span(className, text) {
@@ -86,6 +86,7 @@ function show(next, before) {
   byId("wins").replaceChildren(...next.evening.winners.map(winnerRow));
   byId("matches").textContent = "Rozegrane mecze: " + next.evening.matches;
   button.update(next);
+  if (next.phase === "saving" && before?.phase === "playing") replay.stop(); // of an earlier goal: now it is who won that counts
   replay.update(next, before);
 }
 

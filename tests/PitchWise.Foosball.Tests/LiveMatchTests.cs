@@ -231,6 +231,31 @@ public sealed class LiveMatchTests : IDisposable
     }
 
     [RequiresFfmpegFact]
+    public void TheEndIsToldBeforeTheLastClipIsMade()
+    {
+        var told = new List<string>();
+
+        Play(new TableCamera(_detector, jpeg: true), goalsToWin: 2, clips: true,
+            onUpdate: (update, score, _) => { if (update.Goals.Count > 0) Tell($"{score.Left}:{score.Right}"); },
+            onClip: clip => { if (clip.Goal == 2) Tell("last clip"); },
+            onEnd: () => Tell(File.Exists(Path.Combine(_folder, AnalysisFolder.ResultFile)) ? "end, too late" : "end"));
+
+        Assert.Equal(["1:0", "2:0", "end", "last clip"], told);
+
+        void Tell(string what) { lock (told) told.Add(what); }
+    }
+
+    [Fact]
+    public void ABrokenMatchHasNoEnd()
+    {
+        var ended = false;
+
+        Assert.Throws<IOException>(() => Play(new TableCamera(_detector, count: 100, failure: new IOException("unplugged")), onEnd: () => ended = true));
+
+        Assert.False(ended);
+    }
+
+    [RequiresFfmpegFact]
     public void AGoalBeforeTheCameraFailedKeepsItsClip()
     {
         Assert.Throws<IOException>(() => Play(new TableCamera(_detector, count: 300, failure: new IOException("unplugged"), jpeg: true), clips: true));
@@ -250,14 +275,14 @@ public sealed class LiveMatchTests : IDisposable
 
     private MatchReport Play(TableCamera camera, int goalsToWin = 10, double maxMinutes = 15, string? video = null,
         bool record = false, CancellationToken stop = default, Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null,
-        Func<MatchPlayers>? players = null, bool clips = false, Action<GoalClip>? onClip = null)
+        Func<MatchPlayers>? players = null, bool clips = false, Action<GoalClip>? onClip = null, Action? onEnd = null)
     {
         // Room for the few frames the camera may be ahead, so none is dropped however the threads run.
         var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, record, RecordQueueLength: 1000,
             clips, ClipSecondsBefore: 2, ClipSecondsAfter: 1, ClipEncoder: "mpeg4", ClipBitrateKbps: 1000,
             Replay: true, ReplaySecondsBefore: 1, ReplaySecondsAfter: 0.5, ReplaySpeed: 0.25, _configs.Calibration,
             Url: "http://localhost:5000", EveningStartHour: 6, RankingSize: 5);
-        return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, 1.5, _detector, _folder, video, stop, onUpdate, players, onClip);
+        return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, 1.5, _detector, _folder, video, stop, onUpdate, players, onClip, onEnd);
     }
 
     /// <summary>120 fps by its timestamps, but as fast as the detector takes the frames.</summary>

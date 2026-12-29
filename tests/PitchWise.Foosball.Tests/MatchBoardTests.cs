@@ -118,6 +118,23 @@ public sealed class MatchBoardTests
         Assert.Null(_board.Current.Replay);
     }
 
+    [Fact]
+    public void TheLastReplayComesWhileTheMatchIsSavedUnlessNewPlayersAreThere()
+    {
+        _board.Playing(Started, EveningRanking.Empty);
+        _board.Add(Shots(5), new Score(1, 0), null);
+        _board.Saving();
+        Assert.Equal((BoardPhase.Saving, new Score(1, 0)), (_board.Current.Phase, _board.Current.Score));
+        _board.Replay(ReplayOf(1));
+        Assert.Equal(ReplayOf(1), _board.Current.Replay);
+
+        _board.Playing(Started, EveningRanking.Empty);
+        _board.Saving();
+        _board.Seated(new("Ala", "Olek"), ["Olek", "Ala"]);
+        _board.Replay(ReplayOf(1));
+        Assert.Equal((null, null), (_board.Current.Score, _board.Current.Replay));
+    }
+
     private static GoalReplay ReplayOf(int goal) => new($"clips/2026-12-29_20-00-00/{goal}", 3, 4.5, 0.25, TableSide.Left);
 
     [Fact]

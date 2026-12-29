@@ -32,10 +32,12 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
     /// and must not throw.</param>
     /// <param name="onClip">Gets the clip of a goal as soon as it can be played, seconds after the goal and always before this returns
     /// or throws. Called on a thread of its own.</param>
+    /// <param name="onEnd">Called once the last shots and goals are counted, before the recording, the clips and the statistics are
+    /// finished, which takes seconds. Not called when the camera failed. On the thread of the caller; must be quick and must not throw.</param>
     /// <exception cref="IOException">The camera failed. <c>world_state.jsonl</c> stays, up to that moment.</exception>
     public MatchReport Play(IFrameSource camera, double gapPeriods, IFoosballDetector detector, string folder, string? video, CancellationToken stop,
         Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null, Func<MatchPlayers>? players = null,
-        Action<GoalClip>? onClip = null)
+        Action<GoalClip>? onClip = null, Action? onEnd = null)
     {
         using var source = new LiveFrameSource(camera, options.Stride, options.QueueLength, gapPeriods);
         var table = TableModel.Load(configs.Table);
@@ -94,6 +96,7 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
         Log(last, match.Score);
         if (last != MatchUpdate.Empty) onUpdate?.Invoke(last, match.Score, null);
         clips?.Add(last.Goals);
+        onEnd?.Invoke();
 
         var result = match.Result(source.Fps, options.Stride).WithPlayers(played ?? MatchPlayers.None);
         var recorded = recorder?.Finish();

@@ -2,8 +2,11 @@ using System.Threading.Channels;
 
 namespace PitchWise.Foosball.Host;
 
-/// <summary><c>Starting</c>: loading the detector or opening the camera. <c>Failed</c>: as <c>Waiting</c>, but the last match broke off.</summary>
-public enum BoardPhase { Starting, Waiting, Playing, Failed }
+/// <summary>
+/// <c>Starting</c>: loading the detector or opening the camera. <c>Saving</c>: the match is over and its score final, but its files
+/// are not finished, so the next one cannot start yet. <c>Failed</c>: as <c>Waiting</c>, but the last match broke off.
+/// </summary>
+public enum BoardPhase { Starting, Waiting, Playing, Saving, Failed }
 
 /// <summary>Everything the pages show. Always the whole state, so a page that reconnects needs only the newest one.</summary>
 /// <param name="Version">Grows with every change, so a page can tell an older state that arrives late.</param>
@@ -70,8 +73,14 @@ public sealed class MatchBoard(int rankingSize)
         };
     });
 
-    /// <summary>A goal's clip can be played; it takes the place of an earlier one. After the last goal, <see cref="Waiting"/> leaves it.</summary>
-    public void Replay(GoalReplay replay) => Change(s => s with { Replay = replay });
+    /// <summary>The match is over. The evening's ranking gets it with <see cref="Waiting"/>, once it is saved.</summary>
+    public void Saving() => Change(s => s with { Phase = BoardPhase.Saving });
+
+    /// <summary>
+    /// A goal's clip can be played; it takes the place of an earlier one. After the last goal, <see cref="Waiting"/> leaves it.
+    /// Without a score new players were chosen while the match was being saved, and the goal is not theirs.
+    /// </summary>
+    public void Replay(GoalReplay replay) => Change(s => s.Score is null ? s : s with { Replay = replay });
 
     /// <summary>
     /// The players or the known nicks changed. During a match its score stays: the change corrects who plays it. Between

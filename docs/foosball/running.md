@@ -155,7 +155,7 @@ match is saved in every case. These settings are in `configs/foosball/live.json`
 with the files of an analysis and `match.avi`, every frame of the camera at 120 fps, about 1 GB a minute. Times in
 `world_state.jsonl` and `result.json` are positions in that recording. `"record": false` turns it off; then, or when
 recording fails during the match, a match from the camera has no `session.json`.
-Each goal also gets a video in the match's folder, `clips/goal-01.mp4` and so on, from 4 s before the ball crosses the line
+Each goal also gets a video in the match's folder, `clips/goal-01.mp4` and so on, from 2 s before the ball crosses the line
 to 1 s after it, or to the end of the match. They are 120 fps, for slow motion, about 10 MB each, and any browser plays them.
 `clips/clips.json` lists them with the time and side of the goal; `foosball stats` leaves both alone. A clip is ready
 within seconds of the goal. After the goal that ends a match the page says who won only when its clip is saved, about 2 s
