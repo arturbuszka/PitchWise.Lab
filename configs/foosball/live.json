@@ -27,7 +27,7 @@
   "clipEncoder": "libopenh264",
   "clipBitrateKbps": 8000,
 
-  // The TV plays each goal's clip once, as soon as it is saved, 3 to 5 s after the goal. The part from before the ball
+  // The TV plays each goal's clip once, as soon as it is saved, 2 to 4 s after the goal. The part from before the ball
   // crosses the goal line to after it, slowed down to replaySpeed: 1.5 s at 0.25 take 6 s. Needs "clips".
   "replay": true,
   "replaySecondsBefore": 1,

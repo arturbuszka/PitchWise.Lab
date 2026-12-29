@@ -262,9 +262,35 @@ Pomiar z 2026-12-29: RTX 5060, stride 1, nagrywanie włączone, nagranie z kamer
 - **Klip pokazuje gola:** na klatce o czasie z `clips.json` piłka w każdym z trzech klipów właśnie mija linię. Klip 5 s ma
   601 klatek i ok. 10 MB.
 - **Przeglądarka:** Firefox odtwarza klip 120 fps bez zgubionej klatki, także czterokrotnie zwolniony.
-- **Koniec meczu po ostatnim golu** jest na tablicy 2,4 s po jego uznaniu, bo Host czeka na klip.
+- **Koniec meczu po ostatnim golu** jest na tablicy 2,4 s po jego uznaniu, bo Host czeka na klip (zmienione w 6.6).
 - Koder `libopenh264` nie zajmuje karty graficznej. `h264_nvenc` był szybszy (1,7 zamiast 2,3 s na klip), ale dekoder
   zgłosił błąd w jego pliku; przyczyna niezbadana.
+
+## Powtórka na TV (krok 6.6)
+
+Pomiar z 2026-12-29: RTX 5060, stride 1, klipy i nagrywanie włączone, nagranie z kamery przez `--video`, strona TV w Firefoksie
+bez okna (headless) na tym samym laptopie. Próby po 30 s szły na przemian; wszystkie trzy gole padają w pierwszych 18 s.
+
+| Próba | Powtórki | Opóźnienie p50 / p99 / maks. | Zgubione przez analizę | Pamięć programu, maks. |
+|---|---|---|---|---|
+| 30 s | nie | 9 / 11 / 28 ms | 0 z 3430 | 1,48 GB |
+| 30 s | tak | 9 / 11 / 28 ms | 0 z 3430 | 1,45 GB |
+| 30 s | tak | 9 / 11 / 28 ms | 0 z 3430 | 1,45 GB |
+| 30 s | nie | 9 / 11 / 29 ms | 0 z 3430 | 1,44 GB |
+| całe nagranie | tak | 9 / 11 / 27 ms | 0 z 14 236 | 1,46 GB |
+
+- **Powtórka nie spowalnia analizy.** Wynik całego nagrania ten sam: 0:3, 11 strzałów, 3 klipy, 0 klatek zgubionych przez zapis.
+- Opóźnienie jest niższe niż w 6.5 (tam p99 16–19 ms). Tego dnia dotyczy to też prób bez powtórek, więc to nie ich skutek.
+  Klipy są teraz krótsze, ale przyczyna nie była badana.
+- **Każdy gol ma jedną powtórkę**, 5,3–6,3 s, bez zgubionej klatki wideo.
+- **Od zmiany wyniku do startu powtórki:** 3,3–3,5 s w środku meczu, 1,6–1,7 s po ostatnim golu. Przy klipach od 4 s przed linią
+  było 4,6–5,2 s i 2,3–3 s, dlatego `clipSecondsBefore` to teraz 2.
+- **„Wygrywa…” jest od razu po ostatnim golu**, nie po zakodowaniu klipu, i przerywa powtórkę wcześniejszego gola.
+- Na stronie sprawdzone też: spacja w meczu i po nim, odświeżenie w połowie powtórki, brak pliku, wideo zatrzymane w
+  połowie, nick z HTML. Za każdym razem zostaje tablica.
+
+Do sprawdzenia: prawdziwy TV (płynność i czytelność z daleka), mecz z kamerą i czy goście nie wznawiają gry przed końcem
+powtórki, ok. 10 s po golu.
 
 ## Do powtórzenia z kamerą
 

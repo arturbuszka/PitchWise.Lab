@@ -134,6 +134,18 @@ matches. Between matches the last score stays, until someone starts the next one
 no internet and may be closed, refreshed or opened late at any time: they get the whole current state when they connect,
 and the match does not depend on them.
 
+### Replays
+
+After each goal the TV plays its clip once, in slow motion, with the score above the picture, and goes back to the
+scoreboard. It begins 2 to 4 s after the goal, when the clip is saved, and takes about 6 s. A newer goal takes the place of
+the one being shown. After the goal that ends a match the page says at once who won; the replay follows, and the next match
+can be started from then on.
+
+Space, Enter or a click puts the replay away; the keys still do what they always do. A page refreshed during a replay shows
+the scoreboard, and so does one whose video does not play. If the replays run into the game, make them shorter or faster
+with the `replay...` settings in `live.json`; `"replay": false` turns them off and keeps the clips. A longer
+`clipSecondsBefore` makes them begin later. The page can get only the clips from the matches folder, no other file.
+
 ### Players
 
 A match may be played without choosing anyone, or with only one player; a side without a nick is shown as its color and
@@ -156,10 +168,9 @@ with the files of an analysis and `match.avi`, every frame of the camera at 120 
 `world_state.jsonl` and `result.json` are positions in that recording. `"record": false` turns it off; then, or when
 recording fails during the match, a match from the camera has no `session.json`.
 Each goal also gets a video in the match's folder, `clips/goal-01.mp4` and so on, from 2 s before the ball crosses the line
-to 1 s after it, or to the end of the match. They are 120 fps, for slow motion, about 10 MB each, and any browser plays them.
-`clips/clips.json` lists them with the time and side of the goal; `foosball stats` leaves both alone. A clip is ready
-within seconds of the goal. After the goal that ends a match the page says who won only when its clip is saved, about 2 s
-later. `"clips": false` turns them off; the length and quality are the `clip...` settings in `live.json`.
+to 1 s after it, or to the end of the match. They are 120 fps, for slow motion, about 6 MB each, and any browser plays them.
+`clips/clips.json` lists them with the time and side of the goal; `foosball stats` leaves both alone. `"clips": false` turns
+them off, and the replays with them; the length and quality are the `clip...` settings in `live.json`.
 
 If the camera fails, the page says that the match broke off, the log says why, and the next match can be started once the
 camera is back. The folder keeps `world_state.jsonl`; `foosball stats` makes the result from it.
