@@ -30,6 +30,10 @@ public sealed record EveningRanking(int Matches, IReadOnlyList<RankedShot> Faste
     /// <summary>The folder name of a match, which is also how the ranking knows when it was played.</summary>
     public static string FolderName(DateTime started) => started.ToString(FolderFormat, CultureInfo.InvariantCulture);
 
+    /// <returns>False when a folder of this name is not a match.</returns>
+    public static bool TryParseFolderName(string name, out DateTime started) =>
+        DateTime.TryParseExact(name, FolderFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out started);
+
     /// <summary>A bar's evening runs past midnight, so it begins at <paramref name="startHour"/>, not at 0:00.</summary>
     public static DateTime EveningStart(DateTime now, int startHour)
     {
@@ -49,7 +53,7 @@ public sealed record EveningRanking(int Matches, IReadOnlyList<RankedShot> Faste
         var players = new Dictionary<string, RankedPlayer>(Nick.Comparer);
         foreach (var folder in Directory.EnumerateDirectories(matchesDirectory).Order(StringComparer.Ordinal)) // by time
         {
-            if (!DateTime.TryParseExact(Path.GetFileName(folder), FolderFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var started)
+            if (!TryParseFolderName(Path.GetFileName(folder), out var started)
                 || started < since || started > now) continue;
             var path = Path.Combine(folder, AnalysisFolder.ResultFile);
             if (!File.Exists(path)) continue;

@@ -19,6 +19,7 @@ public sealed class LiveOptionsTests : IDisposable
         Assert.Equal((1, 1, 10, 15.0), (options.Stride, options.QueueLength, options.GoalsToWin, options.MaxMinutes));
         Assert.Equal((true, 120), (options.Record, options.RecordQueueLength));
         Assert.Equal((true, new ClipOptions(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(1), "libopenh264", 8000)), (options.Clips, options.Clip));
+        Assert.Equal((true, 1.0, 0.5, 0.25), (options.Replay, options.ReplaySecondsBefore, options.ReplaySecondsAfter, options.ReplaySpeed));
         Assert.Equal(("http://localhost:5000", 6, 5), (options.Url, options.EveningStartHour, options.RankingSize));
     }
 
@@ -43,6 +44,10 @@ public sealed class LiveOptionsTests : IDisposable
     [InlineData("\"clipSecondsAfter\": 1", "\"clipSecondsAfter\": 600")]
     [InlineData("\"libopenh264\"", "\"\"")]
     [InlineData("\"clipBitrateKbps\": 8000", "\"clipBitrateKbps\": 0")]
+    [InlineData("\"replaySecondsBefore\": 1", "\"replaySecondsBefore\": -1")]
+    [InlineData("\"replaySecondsAfter\": 0.5", "\"replaySecondsAfter\": -1")]
+    [InlineData("\"replaySpeed\": 0.25", "\"replaySpeed\": 0")]
+    [InlineData("\"replaySpeed\": 0.25", "\"replaySpeed\": 2")]
     [InlineData("\"data/matches\"", "\"\"")]
     [InlineData("\"http://localhost:5000\"", "\"localhost:5000\"")]
     [InlineData("\"eveningStartHour\": 6", "\"eveningStartHour\": 24")]

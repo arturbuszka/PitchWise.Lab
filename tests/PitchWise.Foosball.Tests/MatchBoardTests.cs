@@ -87,6 +87,40 @@ public sealed class MatchBoardTests
     }
 
     [Fact]
+    public void AReplayStaysAfterTheMatchUntilTheNextOne()
+    {
+        _board.Playing(Started, EveningRanking.Empty);
+        _board.Replay(ReplayOf(1));
+        _board.Add(Shots(5), new Score(2, 0), null);
+        Assert.Equal(ReplayOf(1), _board.Current.Replay); // the second goal has no clip yet
+        _board.Replay(ReplayOf(2));
+        _board.Waiting(EveningRanking.Empty);
+        Assert.Equal(ReplayOf(2), _board.Current.Replay);
+
+        _board.Starting();
+        Assert.Null(_board.Current.Replay);
+    }
+
+    [Fact]
+    public void ABrokenMatchAndNewPlayersTakeTheReplayAway()
+    {
+        _board.Playing(Started, EveningRanking.Empty);
+        _board.Replay(ReplayOf(1));
+        _board.Seated(new("Ala", "Olek"), ["Olek", "Ala"]); // a correction
+        Assert.NotNull(_board.Current.Replay);
+        _board.Waiting(EveningRanking.Empty);
+        _board.Seated(new("Ola", "Olek"), ["Ola", "Olek", "Ala"]);
+        Assert.Null(_board.Current.Replay);
+
+        _board.Playing(Started, EveningRanking.Empty);
+        _board.Replay(ReplayOf(1));
+        _board.Failed("unplugged", EveningRanking.Empty);
+        Assert.Null(_board.Current.Replay);
+    }
+
+    private static GoalReplay ReplayOf(int goal) => new($"clips/2026-12-29_20-00-00/{goal}", 3, 4.5, 0.25, TableSide.Left);
+
+    [Fact]
     public void ASlowReaderGetsOnlyTheNewestStateAndHoldsNothingUp()
     {
         _board.Playing(Started, EveningRanking.Empty);

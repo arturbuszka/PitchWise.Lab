@@ -385,7 +385,8 @@ Do tego czasu dane zbieramy na stole testowym.
   - Gotowe, gdy: po golu TV sam odtwarza jego klip i wraca do tablicy, a mecz i analiza tego nie odczuwają.
   - [x] 6.6a Sygnał „klip gotowy” w trakcie meczu (`ClipWriter.OnReady`, `onClip` w `LiveMatch.Play`), gdy plik da się już
     odtworzyć. Błąd odbiorcy nie psuje klipów ani meczu.
-  - [ ] 6.6b `GoalReplay` w stanie tablicy, klucze `replay…` w `live.json` i adres `/clips/{mecz}/{gol}`, który podaje tylko klipy.
+  - [x] 6.6b `GoalReplay` w stanie tablicy, klucze `replay…` w `live.json` i adres `/clips/{mecz}/{gol}`. Adres to tylko czas
+    meczu i numer gola, a ścieżkę składa z nich Host (`ClipFiles`), więc nagrania i nicki są niedostępne.
   - [ ] 6.6c Powtórka na stronie TV.
   - [ ] 6.6d Wynik od razu po ostatnim golu (faza `Saving`).
   - [ ] 6.6e Całe nagranie: opóźnienie z powtórką i bez niej.

@@ -32,7 +32,7 @@ public sealed class GoalClips : IDisposable
         foreach (var goal in goals)
         {
             var number = _goals.Count + 1;
-            var path = Path.Combine(_folder, AnalysisFolder.ClipsFolder, $"goal-{number:D2}.mp4");
+            var path = Path.Combine(_folder, AnalysisFolder.ClipsFolder, ClipFiles.Name(number));
             _goals[path] = (number, goal);
             _writer.Request(path, TimeSpan.FromSeconds(goal.Seconds));
         }

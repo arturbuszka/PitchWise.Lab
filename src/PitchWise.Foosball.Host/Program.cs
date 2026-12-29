@@ -62,5 +62,9 @@ var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapHub<BoardHub>(BoardHub.Path);
+// Ranges: without them a browser cannot jump to the goal.
+app.MapGet(ClipFiles.Route, (string match, int goal, MatchSetup setup) => ClipFiles.Find(setup.MatchesDirectory, match, goal) is { } path
+    ? Results.File(path, "video/mp4", enableRangeProcessing: true)
+    : Results.NotFound());
 app.Run();
 return Environment.ExitCode;

@@ -16,6 +16,10 @@ namespace PitchWise.Foosball.Host;
 /// <param name="ClipSecondsBefore">A clip begins this long before the ball crosses the goal line.</param>
 /// <param name="ClipSecondsAfter">It ends this long after, or with the match.</param>
 /// <param name="ClipEncoder">Name of ffmpeg's encoder for them.</param>
+/// <param name="Replay">Show each goal's clip on the TV, slowed down; needs <paramref name="Clips"/>.</param>
+/// <param name="ReplaySecondsBefore">The replay begins this long before the ball crosses the goal line, or with the clip.</param>
+/// <param name="ReplaySecondsAfter">It ends this long after, or with the clip.</param>
+/// <param name="ReplaySpeed">1 is as fast as it happened.</param>
 /// <param name="Calibration">The table's calibration in the camera's picture, from <c>foosball calibrate</c>.</param>
 /// <param name="Url">Where the pages are served. Anyone who can open them can start and end matches and change the players.</param>
 /// <param name="EveningStartHour">The evening's ranking runs from this hour to the same hour of the next day.</param>
@@ -33,6 +37,10 @@ public sealed record LiveOptions(
     [property: JsonRequired] double ClipSecondsAfter,
     [property: JsonRequired] string ClipEncoder,
     [property: JsonRequired] int ClipBitrateKbps,
+    [property: JsonRequired] bool Replay,
+    [property: JsonRequired] double ReplaySecondsBefore,
+    [property: JsonRequired] double ReplaySecondsAfter,
+    [property: JsonRequired] double ReplaySpeed,
     [property: JsonRequired] string Calibration,
     [property: JsonRequired] string Url,
     [property: JsonRequired] int EveningStartHour,
@@ -62,6 +70,11 @@ public sealed record LiveOptions(
             throw new InvalidDataException($"{path}: clipSecondsBefore and clipSecondsAfter must be 0 to 30 and not both 0");
         if (string.IsNullOrWhiteSpace(options.ClipEncoder) || options.ClipBitrateKbps < 1)
             throw new InvalidDataException($"{path}: clipEncoder must not be empty and clipBitrateKbps must be at least 1");
+        if (options.ReplaySecondsBefore < 0 || options.ReplaySecondsAfter < 0 || options.ReplaySecondsBefore + options.ReplaySecondsAfter <= 0)
+            throw new InvalidDataException($"{path}: replaySecondsBefore and replaySecondsAfter must not be negative and not both 0");
+        // Browsers do not play much slower than a tenth.
+        if (options.ReplaySpeed is not (>= 0.1 and <= 1))
+            throw new InvalidDataException($"{path}: replaySpeed must be 0.1 to 1");
         if (string.IsNullOrWhiteSpace(options.MatchesDirectory) || string.IsNullOrWhiteSpace(options.Calibration))
             throw new InvalidDataException($"{path}: matchesDirectory and calibration must not be empty");
         if (!options.Url.StartsWith("http://", StringComparison.Ordinal))

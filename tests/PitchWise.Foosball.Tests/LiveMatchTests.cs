@@ -254,7 +254,8 @@ public sealed class LiveMatchTests : IDisposable
     {
         // Room for the few frames the camera may be ahead, so none is dropped however the threads run.
         var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, record, RecordQueueLength: 1000,
-            clips, ClipSecondsBefore: 2, ClipSecondsAfter: 1, ClipEncoder: "mpeg4", ClipBitrateKbps: 1000, _configs.Calibration,
+            clips, ClipSecondsBefore: 2, ClipSecondsAfter: 1, ClipEncoder: "mpeg4", ClipBitrateKbps: 1000,
+            Replay: true, ReplaySecondsBefore: 1, ReplaySecondsAfter: 0.5, ReplaySpeed: 0.25, _configs.Calibration,
             Url: "http://localhost:5000", EveningStartHour: 6, RankingSize: 5);
         return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, 1.5, _detector, _folder, video, stop, onUpdate, players, onClip);
     }

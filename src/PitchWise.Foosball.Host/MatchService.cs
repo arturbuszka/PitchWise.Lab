@@ -76,7 +76,8 @@ public sealed class MatchService(MatchSetup setup, MatchControl control, MatchBo
 
         board.Playing(started, evening);
         var report = new LiveMatch(setup.Live, setup.Configs, logger).Play(camera, gapPeriods, detector, folder, setup.Video, stop,
-            (update, score, capturedAt) => board.Add(update, score, UnixMs(capturedAt)), () => players.Current);
+            (update, score, capturedAt) => board.Add(update, score, UnixMs(capturedAt)), () => players.Current,
+            setup.Live.Replay ? clip => board.Replay(GoalReplay.Of(clip, Path.GetFileName(folder), setup.Live)) : null);
 
         var result = report.Result;
         logger.LogInformation("Match over ({End}) after {Seconds:F1} s: {Left}:{Right}, {Shots} shots, saved in {Folder}",
