@@ -24,7 +24,8 @@ na telewizorze, a bar może robić rankingi (np. najszybszy strzał wieczoru).
 | Mini PC z kartą NVIDIA (albo Jetson Orin) | YOLO na żywo, cały system |
 | ESP32 + 2 bariery IR | Wykrywanie goli |
 | Podajnik (silnik/serwo) | Wprowadzanie piłki po golu |
-| Telewizor + tablet | Tablica wyników, logowanie graczy |
+| Telewizor | Tablica wyników |
+| Laptop, później telefon lub tablet | Wybór graczy na stronie `/players` |
 
 ## Przepływ danych
 
@@ -40,7 +41,7 @@ flowchart LR
     HW --> ENG
     ENG --> EV[Zdarzenia i statystyki]
     EV --> DB[(Baza)]
-    EV --> LIVE[SignalR: TV, tablet]
+    EV --> LIVE[SignalR: TV, strona graczy]
     EV -- gol --> BUF
     BUF --> CLIP[Klip powtórki]
     DB --> PLAT[PitchWise.Platform]
@@ -60,7 +61,7 @@ z obrazu), dzięki czemu `PossessionTracker` działa bez zmian.
 | `PitchWise.Foosball` | Engine | Model stołu (wymiary, drążki), konfiguracja, `EngineConfig` dla piłkarzyków, reguły: gol, strzał, prędkość, podanie między drążkami |
 | `PitchWise.Foosball.Vision` | Foosball, OpenCvSharp4, OnnxRuntime | Źródła klatek (plik, kamera), detektor YOLO, kalibracja stołu, śledzenie piłki i drążków, budowa `FrameObservation` |
 | `PitchWise.Foosball.Hardware` | Foosball | Protokół szeregowy z ESP32: gole IR, podajnik, przyciski |
-| `PitchWise.Foosball.Host` | wszystkie powyższe | Usługa w barze: pipeline na żywo, SignalR dla TV i tabletu, bufor wideo i klipy |
+| `PitchWise.Foosball.Host` | wszystkie powyższe | Usługa w barze: pipeline na żywo, SignalR dla TV i strony graczy, bufor wideo i klipy |
 | `PitchWise.Cli` | + Foosball.Vision | Komenda `foosball` do analizy nagrań offline, ten sam format wyjścia co `analyze` |
 | `firmware/` | — | Kod ESP32 |
 | `tools/training/` | — | Dataset i trening YOLO (Python), eksport do ONNX |
@@ -350,14 +351,32 @@ Do tego czasu dane zbieramy na stole testowym.
   - [x] 6.3d Pomiar na nagraniu: nowy wynik w przeglądarce 11–17 ms po złapaniu klatki, na której gol został uznany,
     czyli ok. 0,32 s po przekroczeniu linii (`holdSeconds` 0,3 s) (`live.md`). Na prawdziwym TV i z kamerą nad stołem
     do sprawdzenia.
-- [ ] **6.4 Logowanie graczy na tablecie**
+- [x] **6.4 Logowanie graczy**
   - Cel: statystyki przypisane do osób.
-  - Zakres: wybór/QR gracza przed meczem, strony stołu.
+  - Zakres: wybór graczy i stron stołu na stronie `/players`, którą serwuje Host, osobnej od strony TV. Na razie na tym
+    samym laptopie; układ jest na mały ekran i dotyk, więc na telefonie lub tablecie zadziała bez przebudowy.
+  - Odłożone: QR, tablet i otwarcie na sieć. Przyciski i wybór graczy nie mają zabezpieczenia, więc przed otwarciem na
+    sieć trzeba je dodać. Konta graczy to 7.2.
   - Gotowe, gdy: statystyki meczu zapisane z nickami.
-- [ ] **6.5 Bufor wideo i klip po golu**
+  - [x] 6.4a `players.json` w folderze meczu: kto grał po której stronie. Nick jest też w `result.json`
+    (`players.left.nick`), a `foosball stats` bierze go z `players.json`, bo `result.json` liczy od nowa.
+  - [x] 6.4b `TablePlayers`: para przy stole i znane nicki (`nicks.json` w katalogu meczów). Para zostaje na następny mecz.
+    Zmiana w trakcie poprawia trwający mecz, a między meczami usuwa z tablicy ostatni wynik. `Nick` sprawdza tekst gościa.
+  - [x] 6.4c Strona `/players` i `connection.js`, wspólne dla obu stron połączenie i przycisk meczu.
+  - [x] 6.4d Nicki na TV, przy najszybszych strzałach i w rankingu wygranych (3 osoby). Wygrywa ten, kto ma więcej goli
+    na końcu, także gdy mecz skończył czas albo przycisk.
+  - [x] 6.4e Cały mecz z nagrania z wybranymi graczami (`live.md`). Prawdziwy telefon i TV do sprawdzenia.
+- [x] **6.5 Bufor wideo i klip po golu**
   - Cel: podstawa pod powtórki.
-  - Zakres: bufor ostatnich ~5 s, zapis klipu na zdarzenie „gol”.
+  - Zakres: bufor ostatnich ~5 s, zapis klipu na zdarzenie „gol”. Powtórka na TV to osobna decyzja, nie ten krok.
   - Gotowe, gdy: każdy gol ma swój klip.
+  - [x] 6.5a `FrameBuffer`: ostatnie sekundy z kamery w pamięci, jako jej JPEG-i. `match.avi` da się czytać dopiero po
+    meczu, a powtórka ma być możliwa od razu.
+  - [x] 6.5b `ClipWriter`: fragment wokół podanej chwili jako MP4 (H.264, 120 fps, do zwalniania), kodowany przez ffmpeg
+    w osobnym wątku z niskim priorytetem. Nieudany klip to tylko brak klipu.
+  - [x] 6.5c Host: `clips/goal-01.mp4` i lista `clips/clips.json` w folderze meczu, od 4 s przed linią do 1 s po niej
+    (klucze `clip…` w `live.json`). Klip gola, który kończy mecz, kończy się razem z meczem.
+  - [x] 6.5d Cały mecz z nagrania: trzy gole, trzy klipy, bez zgubionych klatek (`live.md`). Z kamerą do sprawdzenia.
 
 ### Etap 7 — Integracja z PitchWise.Platform
 

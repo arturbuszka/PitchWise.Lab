@@ -229,6 +229,43 @@ porównuje go z zegarem, gdy nowy wynik jest w dokumencie i po dwóch `requestAn
   razem od razu z aktualnym stanem. W osobnej próbie była zamrożona na 20 s: 0 zgubionych, po odmrożeniu od razu 0:3.
 - Po restarcie Hosta otwarta strona łączy się sama.
 
+## Gracze (krok 6.4)
+
+Próba z 2026-12-29: RTX 5060, stride 1, nagrywanie włączone, całe nagranie z kamery przez `--video`, strona TV i `/players`
+w dwóch osobnych Firefoksach bez okna (headless) na tym samym laptopie.
+
+- **Wynik ten sam co w 6.3:** 0:3, gole w 2,26, 11,58 i 17,96 s, 11 strzałów. Nicki wybrane po starcie meczu są w
+  `players.json` i `result.json`, także po `foosball stats`.
+- **Strony nie spowalniają analizy:** 14 236 klatek, 0 zgubionych, opóźnienie p50 / p99 / maks. 9 / 11 / 31 ms. W trakcie
+  meczu obie strony były odświeżane, przeglądarka graczy zabita, a przeglądarka TV zamrożona na 20 s.
+- **Log pokazuje 176 klatek zgubionych przez kamerę, 174 w pierwszej sekundzie.** Te 174 to przerwa w samym nagraniu: druga
+  klatka ma czas 1,456 s. Host ich nie gubi.
+- Układ `/players` sprawdzony w ramkach 360×640 i 320×568, TV w 1920×1080 i 1280×720.
+
+Do sprawdzenia: prawdziwy telefon z klawiaturą ekranową, dwa okna z TV na HDMI, mecz z kamerą.
+
+## Klipy goli (krok 6.5)
+
+Pomiar z 2026-12-29: RTX 5060, stride 1, nagrywanie włączone, nagranie z kamery przez `--video`. Krótkie próby to pierwsze
+30 s nagrania, w których padają wszystkie trzy gole.
+
+| Próba | Klipy | Opóźnienie p50 / p99 / maks. | Zgubione przez analizę | Pamięć programu, maks. |
+|---|---|---|---|---|
+| 30 s | nie | 11 / 16 / 32 ms | 0 z 3431 | 1,34 GB |
+| 30 s | tak | 11 / 19 / 31 ms | 0 z 3431 | 1,49 GB |
+| do 3 goli | tak | 11 / 19 / 30 ms | 0 z 2020 | 1,54 GB |
+| całe nagranie | tak | 11 / 16 / 36 ms | 0 z 14 236 | 1,49 GB |
+
+- **Klipy nie gubią klatek.** Podnoszą p99 z 16 do 19 ms, gdy się kodują, i zajmują ok. 0,15–0,2 GB pamięci. Wynik całego
+  nagrania ten sam: 0:3, 11 strzałów.
+- Mediana była w 6.4 niższa (9 ms), ale tego dnia 11 ms daje też próba bez klipów, więc to nie ich skutek.
+- **Klip pokazuje gola:** na klatce o czasie z `clips.json` piłka w każdym z trzech klipów właśnie mija linię. Klip 5 s ma
+  601 klatek i ok. 10 MB.
+- **Przeglądarka:** Firefox odtwarza klip 120 fps bez zgubionej klatki, także czterokrotnie zwolniony.
+- **Koniec meczu po ostatnim golu** jest na tablicy 2,4 s po jego uznaniu, bo Host czeka na klip.
+- Koder `libopenh264` nie zajmuje karty graficznej. `h264_nvenc` był szybszy (1,7 zamiast 2,3 s na klip), ale dekoder
+  zgłosił błąd w jego pliku; przyczyna niezbadana.
+
 ## Do powtórzenia z kamerą
 
 - fps i opóźnienie na prawdziwej kamerze nad oświetlonym stołem (6.2f);

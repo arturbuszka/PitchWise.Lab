@@ -16,7 +16,7 @@ public sealed class MatchBoardTests
         _board.Add(Shots(5), new Score(1, 0), frameAt: 123);
         Assert.Equal((new Score(1, 0), 123.0), (_board.Current.Score, _board.Current.FrameAt));
 
-        _board.Waiting(new EveningRanking(1, []));
+        _board.Waiting(new EveningRanking(1, [], []));
         Assert.Equal((BoardPhase.Waiting, new Score(1, 0), 1), (_board.Current.Phase, _board.Current.Score, _board.Current.Evening.Matches));
         Assert.Null(_board.Current.FrameAt); // not the frame's doing
 
@@ -27,7 +27,7 @@ public sealed class MatchBoardTests
     [Fact]
     public void ShotsEnterTheRankingAtOnce()
     {
-        _board.Playing(Started, new EveningRanking(3, [new(TableSide.Right, 20, Started.AddHours(-1)), new(TableSide.Left, 4, Started.AddHours(-1))]));
+        _board.Playing(Started, new EveningRanking(3, [new(TableSide.Right, 20, Started.AddHours(-1)), new(TableSide.Left, 4, Started.AddHours(-1))], []));
 
         _board.Add(Shots(12), new Score(0, 0), null);
         _board.Add(Shots(7), new Score(0, 0), null);
@@ -51,6 +51,39 @@ public sealed class MatchBoardTests
 
         _board.Starting();
         Assert.Null(_board.Current.Error);
+    }
+
+    [Fact]
+    public void ALastScoreIsNotCreditedToNewPlayers()
+    {
+        _board.Seated(new("Ala", null), ["Ala"]);
+        _board.Playing(Started, EveningRanking.Empty);
+        _board.Add(Shots(5), new Score(1, 0), null);
+
+        _board.Seated(new("Ala", "Olek"), ["Olek", "Ala"]); // forgotten before the match
+        Assert.Equal((new Score(1, 0), new MatchPlayers("Ala", "Olek")), (_board.Current.Score, _board.Current.Players));
+
+        _board.Waiting(EveningRanking.Empty);
+        _board.Seated(new("Ala", "Olek"), ["Ola", "Olek", "Ala"]);
+        Assert.Equal(new Score(1, 0), _board.Current.Score); // the same players
+
+        _board.Seated(new("Ola", "Olek"), ["Ola", "Olek", "Ala"]);
+        Assert.Equal((null, null, null), (_board.Current.Score, _board.Current.LastShot, _board.Current.FastestShot));
+    }
+
+    [Fact]
+    public void ANickChosenDuringTheMatchGoesToItsShotsOnly()
+    {
+        _board.Playing(Started, new EveningRanking(1, [new(TableSide.Left, 20, Started.AddHours(-1), "Ola")], []));
+        _board.Add(Shots(12), new Score(0, 0), null);
+        Assert.Null(_board.Current.LastShot!.Nick);
+
+        _board.Seated(new("Ala", "Olek"), ["Olek", "Ala", "Ola"]);
+        Assert.Equal(["Ola", "Ala"], _board.Current.Evening.Fastest.Select(s => s.Nick));
+        Assert.Equal(("Ala", "Ala"), (_board.Current.LastShot!.Nick, _board.Current.FastestShot!.Nick));
+
+        _board.Add(Shots(7), new Score(0, 0), null);
+        Assert.Equal((7.0, "Ala"), (_board.Current.LastShot!.Kmh, _board.Current.LastShot.Nick));
     }
 
     [Fact]

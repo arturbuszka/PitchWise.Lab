@@ -28,16 +28,17 @@ if (!File.Exists(calibration))
     return 1;
 }
 
-if (live.Record)
+if (live.Record || live.Clips)
 {
     try
     {
         MatchRecorder.FindProgram("ffmpeg");
         MatchRecorder.FindProgram("setsid");
+        if (live.Clips) MatchRecorder.FindProgram("nice");
     }
     catch (FileNotFoundException e)
     {
-        Console.Error.WriteLine($"{e.Message}: install it or set \"record\": false in {Path.Combine(Configs, "live.json")}");
+        Console.Error.WriteLine($"{e.Message}: install it or set \"record\" and \"clips\" to false in {Path.Combine(Configs, "live.json")}");
         return 1;
     }
 }
@@ -52,6 +53,8 @@ builder.Services.AddSingleton(new MatchSetup(live, AnalysisConfigs.FromDirectory
     Path.Combine(Configs, "detector.json"), Path.Combine(Configs, "camera.json"), video));
 builder.Services.AddSingleton(new MatchBoard(live.RankingSize));
 builder.Services.AddSingleton<MatchControl>();
+builder.Services.AddSingleton(services => new TablePlayers(services.GetRequiredService<MatchSetup>().MatchesDirectory,
+    services.GetRequiredService<MatchBoard>(), services.GetRequiredService<ILogger<TablePlayers>>()));
 builder.Services.AddHostedService<BoardSender>();
 builder.Services.AddHostedService<MatchService>();
 

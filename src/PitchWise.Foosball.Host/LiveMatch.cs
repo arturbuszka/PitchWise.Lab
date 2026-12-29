@@ -23,7 +23,7 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
     /// </summary>
     /// <param name="camera">Disposed at the end.</param>
     /// <param name="gapPeriods">From <c>camera.json</c>: a longer gap between camera frames holds lost ones.</param>
-    /// <param name="folder">Laid out as by <c>foosball analyze</c>, without <c>render.mp4</c>, with <c>match.avi</c> when recording.</param>
+    /// <param name="folder">Laid out as by <c>foosball analyze</c>, without <c>render.mp4</c>, with <c>match.avi</c> when recording and <c>clips/</c> after goals.</param>
     /// <param name="video">The recording played instead of the camera, for <c>session.json</c> when the match itself has none; null for the camera.</param>
     /// <param name="stop">Ends the match early; it is still saved.</param>
     /// <param name="onUpdate">Gets new shots and goals with the score and the capture time of the frame that decided them (null at the
@@ -42,7 +42,13 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
         SavePlayers(folder, players?.Invoke()); // already now, in case the program does not live to the end
         var recording = Path.Combine(folder, AnalysisFolder.RecordingFile);
         using var recorder = options.Record ? new MatchRecorder(recording, source.Fps, options.RecordQueueLength) : null;
-        source.OnFrame = recorder is null ? null : recorder.Add;
+        // Disposed once the match is saved, and also when the camera fails: goals scored by then keep their clips.
+        using var clips = options.Clips ? new GoalClips(new ClipWriter(source.Fps, options.Clip), folder, logger) : null;
+        source.OnFrame = frame =>
+        {
+            recorder?.Add(frame);
+            clips?.Add(frame);
+        };
 
         var warned = false;
         MatchEnd? end = null;
@@ -58,6 +64,7 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
                     var update = match.Add(observation);
                     Log(update, match.Score);
                     if (update != MatchUpdate.Empty) onUpdate?.Invoke(update, match.Score, capturedAt);
+                    clips?.Add(update.Goals);
                     if (capturedAt is { } at) delays.Add((VideoFrame.MonotonicNow - at).TotalMilliseconds);
 
                     if (!warned && recorder?.Error is { } error)
@@ -83,6 +90,7 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
         var last = match.Finish();
         Log(last, match.Score);
         if (last != MatchUpdate.Empty) onUpdate?.Invoke(last, match.Score, null);
+        clips?.Add(last.Goals);
 
         var result = match.Result(source.Fps, options.Stride).WithPlayers(played ?? MatchPlayers.None);
         var recorded = recorder?.Finish();

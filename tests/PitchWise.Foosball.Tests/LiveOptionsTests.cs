@@ -1,5 +1,6 @@
 using System.Text.Json;
 using PitchWise.Foosball.Host;
+using PitchWise.Foosball.Vision.Frames;
 
 namespace PitchWise.Foosball.Tests;
 
@@ -17,6 +18,7 @@ public sealed class LiveOptionsTests : IDisposable
 
         Assert.Equal((1, 1, 10, 15.0), (options.Stride, options.QueueLength, options.GoalsToWin, options.MaxMinutes));
         Assert.Equal((true, 120), (options.Record, options.RecordQueueLength));
+        Assert.Equal((true, new ClipOptions(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(1), "libopenh264", 8000)), (options.Clips, options.Clip));
         Assert.Equal(("http://localhost:5000", 6, 5), (options.Url, options.EveningStartHour, options.RankingSize));
     }
 
@@ -37,6 +39,10 @@ public sealed class LiveOptionsTests : IDisposable
     [InlineData("\"recordQueueLength\": 120", "\"recordQueueLength\": 0")]
     [InlineData("\"goalsToWin\": 10", "\"goalsToWin\": -1")]
     [InlineData("\"maxMinutes\": 15", "\"maxMinutes\": 0")]
+    [InlineData("\"clipSecondsBefore\": 4", "\"clipSecondsBefore\": -1")]
+    [InlineData("\"clipSecondsAfter\": 1", "\"clipSecondsAfter\": 600")]
+    [InlineData("\"libopenh264\"", "\"\"")]
+    [InlineData("\"clipBitrateKbps\": 8000", "\"clipBitrateKbps\": 0")]
     [InlineData("\"data/matches\"", "\"\"")]
     [InlineData("\"http://localhost:5000\"", "\"localhost:5000\"")]
     [InlineData("\"eveningStartHour\": 6", "\"eveningStartHour\": 24")]

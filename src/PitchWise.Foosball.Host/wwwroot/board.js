@@ -1,16 +1,15 @@
 "use strict";
 
-// The TV page. Every message is the whole state, so there is nothing to catch up on after a reconnect.
+// The TV page. The connection and the button are in connection.js.
+// Nicks are typed by guests: always put them in with textContent, never as HTML.
 
-const RETRY_MS = 1000;      // the Host may be restarted at any time of the evening
-const SURE_MS = 4000;       // ending a match takes a second press within this time
-const SETTLE_MS = 1500;     // after a match starts or ends, a press meant for the old state does nothing
-
-const byId = id => document.getElementById(id);
-const button = byId("button");
-let state = null;
-let phaseSince = 0;
-let sureTimer = null;
+/** One line of text that keeps its size from the style sheet unless it is too long for its place. */
+function fitInto(element, text) {
+  if (text !== undefined) element.textContent = text;
+  element.style.fontSize = "";
+  const [needed, room] = [element.scrollWidth, element.clientWidth];
+  if (needed > room) element.style.fontSize = parseFloat(getComputedStyle(element).fontSize) * room / needed + "px";
+}
 
 function kmhInto(element, shot) {
   element.className = "kmh" + (shot ? " " + shot.side : "");
@@ -36,101 +35,67 @@ function statusText(s) {
     case "playing": return "Gramy!";
     case "failed": return "Mecz przerwany, sprawdź kamerę";
   }
-  if (!s.score) return "Czekamy na pierwszy mecz";
+  if (!s.score) return s.players.left || s.players.right ? "Zaraz gramy!" : s.evening.matches ? "Kto następny?" : "Czekamy na pierwszy mecz";
   const { left, right } = s.score;
-  return (left === right ? "Remis" : left > right ? "Wygrywa żółty!" : "Wygrywa czerwony!") + " Kto następny?";
+  const winner = left > right ? s.players.left ?? "żółty" : s.players.right ?? "czerwony";
+  return (left === right ? "Remis." : `Wygrywa ${winner}!`) + " Kto następny?";
 }
 
-function rankingRow(shot, index) {
+function span(className, text) {
+  const element = document.createElement("span");
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+function shotRow(shot, index) {
   const row = document.createElement("li");
-  row.className = shot.side;
-  const place = document.createElement("span");
-  place.className = "place";
-  place.textContent = index + 1 + ".";
   const kmh = document.createElement("span");
   kmhInto(kmh, shot);
-  const at = document.createElement("span");
-  at.className = "at";
-  at.textContent = shot.at.slice(11, 16); // the Host's local time, whatever the TV's clock says
-  row.append(place, kmh, at);
+  // Without a nick the time tells whose shot it was; it is the Host's local time, whatever the TV's clock says.
+  row.append(span("place", index + 1 + "."), kmh, shot.nick ? span("who", shot.nick) : span("at", shot.at.slice(11, 16)));
   return row;
 }
 
-function showButton() {
-  clearTimeout(sureTimer);
-  sureTimer = null;
-  button.classList.remove("sure");
-  button.hidden = !state || state.phase === "starting";
-  button.textContent = state?.phase === "playing" ? "Zakończ mecz" : "Nowy mecz (spacja)";
+function winnerRow(player, index) {
+  const row = document.createElement("li");
+  const wins = span("wins", player.wins);
+  const of = document.createElement("small");
+  of.textContent = " z " + player.matches;
+  wins.append(of);
+  row.append(span("place", index + 1 + "."), span("who", player.nick), wins);
+  return row;
 }
 
-function show(next) {
-  if (state && next.version <= state.version) return; // an older one that came late
-  const before = state;
-  state = next;
+function show(next, before) {
   document.body.dataset.phase = next.phase;
-  byId("status").textContent = statusText(next);
+  fitInto(byId("status"), statusText(next));
   byId("status").title = next.error ?? "";
+  fitInto(byId("leftName"), next.players.left ?? "Żółty");
+  fitInto(byId("rightName"), next.players.right ?? "Czerwony");
   goalsInto(byId("left"), next.score?.left, before?.score?.left);
   goalsInto(byId("right"), next.score?.right, before?.score?.right);
   kmhInto(byId("last"), next.lastShot);
   kmhInto(byId("fastest"), next.fastestShot);
-  byId("ranking").replaceChildren(...next.evening.fastest.map(rankingRow));
+  byId("ranking").replaceChildren(...next.evening.fastest.map(shotRow));
+  byId("winners").hidden = next.evening.winners.length === 0;
+  byId("wins").replaceChildren(...next.evening.winners.map(winnerRow));
   byId("matches").textContent = "Rozegrane mecze: " + next.evening.matches;
-  if (before?.phase !== next.phase) {
-    phaseSince = performance.now();
-    showButton();
-  }
+  button.update(next);
 }
-
-const connection = new signalR.HubConnectionBuilder()
-  .withUrl("board")
-  .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => RETRY_MS })
-  .configureLogging(signalR.LogLevel.Error)
-  .build();
 
 function offline() {
-  state = null; // a restarted Host counts its versions from the beginning
-  document.body.classList.add("offline");
-  byId("status").textContent = "Brak połączenia, łączę ponownie…";
-  showButton();
+  fitInto(byId("status"), "Brak połączenia, łączę ponownie…");
+  button.update(null);
 }
 
-connection.on("state", next => {
-  document.body.classList.remove("offline");
-  show(next);
-});
-connection.onreconnecting(offline);
+const connection = connectBoard(show, offline);
+const button = new MatchButton(byId("button"), "Nowy mecz (spacja)", method => connection.invoke(method).catch(() => {}));
 
-async function connect() {
-  try {
-    await connection.start();
-  } catch {
-    offline();
-    setTimeout(connect, RETRY_MS);
-  }
-}
-connection.onclose(() => { offline(); setTimeout(connect, RETRY_MS); });
+addEventListener("resize", () => { for (const id of ["status", "leftName", "rightName"]) fitInto(byId(id)); });
 
-function press() {
-  if (button.hidden || performance.now() - phaseSince < SETTLE_MS) return;
-  if (state.phase !== "playing") {
-    connection.invoke("Start").catch(() => {});
-  } else if (sureTimer === null) {
-    button.textContent = "Na pewno zakończyć? Naciśnij jeszcze raz";
-    button.classList.add("sure");
-    sureTimer = setTimeout(showButton, SURE_MS);
-  } else {
-    showButton();
-    connection.invoke("End").catch(() => {});
-  }
-}
-
-button.addEventListener("click", () => { button.blur(); press(); });
 document.addEventListener("keydown", e => {
   if (e.key !== " " && e.key !== "Enter") return;
   e.preventDefault();
-  if (!e.repeat) press();
+  if (!e.repeat) button.press();
 });
-
-connect();

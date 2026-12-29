@@ -18,7 +18,7 @@ public sealed record MatchSetup(LiveOptions Live, AnalysisConfigs Configs, strin
 /// Plays matches in the background, one after another, each when <see cref="MatchControl"/> starts it. A match that fails,
 /// e.g. because the camera was unplugged, ends only itself.
 /// </summary>
-public sealed class MatchService(MatchSetup setup, MatchControl control, MatchBoard board, IHostApplicationLifetime lifetime,
+public sealed class MatchService(MatchSetup setup, MatchControl control, MatchBoard board, TablePlayers players, IHostApplicationLifetime lifetime,
     ILogger<MatchService> logger) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.Run(async () =>
@@ -76,7 +76,7 @@ public sealed class MatchService(MatchSetup setup, MatchControl control, MatchBo
 
         board.Playing(started, evening);
         var report = new LiveMatch(setup.Live, setup.Configs, logger).Play(camera, gapPeriods, detector, folder, setup.Video, stop,
-            (update, score, capturedAt) => board.Add(update, score, UnixMs(capturedAt)));
+            (update, score, capturedAt) => board.Add(update, score, UnixMs(capturedAt)), () => players.Current);
 
         var result = report.Result;
         logger.LogInformation("Match over ({End}) after {Seconds:F1} s: {Left}:{Right}, {Shots} shots, saved in {Folder}",

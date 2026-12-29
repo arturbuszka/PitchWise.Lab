@@ -5,7 +5,7 @@ namespace PitchWise.Foosball.Host;
 /// <summary><c>Starting</c>: loading the detector or opening the camera. <c>Failed</c>: as <c>Waiting</c>, but the last match broke off.</summary>
 public enum BoardPhase { Starting, Waiting, Playing, Failed }
 
-/// <summary>Everything the TV shows. Always the whole state, so a page that reconnects needs only the newest one.</summary>
+/// <summary>Everything the pages show. Always the whole state, so a page that reconnects needs only the newest one.</summary>
 /// <param name="Version">Grows with every change, so a page can tell an older state that arrives late.</param>
 /// <param name="Score">Of the match being played or, between matches, of the last one; null before the first.</param>
 /// <param name="LastShot">Null before the first shot of the match.</param>
@@ -13,8 +13,11 @@ public enum BoardPhase { Starting, Waiting, Playing, Failed }
 /// <param name="Error">Why the last match broke off.</param>
 /// <param name="FrameAt">When the camera caught the frame behind the last shot or goal, in Unix milliseconds, to measure the
 /// delay up to the screen; null when the state changed for another reason.</param>
+/// <param name="Players">Who plays now or, between matches, next. <paramref name="Score"/> is always theirs.</param>
+/// <param name="Nicks">All known ones, to choose from, the latest first.</param>
 public sealed record BoardState(long Version, BoardPhase Phase, Score? Score, RankedShot? LastShot, RankedShot? FastestShot,
-    string? Error, EveningRanking Evening, double? FrameAt);
+    string? Error, EveningRanking Evening, double? FrameAt,
+    MatchPlayers Players, IReadOnlyList<string> Nicks);
 
 /// <summary>
 /// What the TV shows now. The match writes it and never waits for a page: a change only replaces the state in memory,
@@ -26,7 +29,8 @@ public sealed class MatchBoard(int rankingSize)
     // One place: a sender that is behind skips to the newest state, and writing never blocks.
     private readonly Channel<BoardState> _changes = Channel.CreateBounded<BoardState>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
-    private BoardState _current = new(0, BoardPhase.Starting, null, null, null, null, EveningRanking.Empty, null);
+    private BoardState _current = new(0, BoardPhase.Starting, null, null, null, null, EveningRanking.Empty, null,
+        MatchPlayers.None, []);
     private DateTime _started;
 
     public BoardState Current
@@ -53,7 +57,7 @@ public sealed class MatchBoard(int rankingSize)
     /// <summary>New shots and goals of the match being played. Its shots enter the ranking at once.</summary>
     public void Add(MatchUpdate update, Score score, double? frameAt) => Change(s =>
     {
-        var shots = update.Shots.Select(shot => new RankedShot(shot.Side, shot.Kmh, _started.AddSeconds(shot.Seconds))).ToList();
+        var shots = update.Shots.Select(shot => new RankedShot(shot.Side, shot.Kmh, _started.AddSeconds(shot.Seconds), s.Players.Of(shot.Side))).ToList();
         return s with
         {
             Score = score,
@@ -61,6 +65,24 @@ public sealed class MatchBoard(int rankingSize)
             FastestShot = shots.Append(s.FastestShot).MaxBy(shot => shot?.Kmh),
             Evening = s.Evening.With(shots, rankingSize),
             FrameAt = frameAt,
+        };
+    });
+
+    /// <summary>
+    /// The players or the known nicks changed. During a match its score stays: the change corrects who plays it. Between
+    /// matches the last score goes, or the TV would credit it to the new players.
+    /// </summary>
+    public void Seated(MatchPlayers players, IReadOnlyList<string> nicks) => Change(s =>
+    {
+        var seated = s with { Players = players, Nicks = nicks };
+        if (players == s.Players) return seated;
+        if (s.Phase != BoardPhase.Playing) return seated with { Score = null, LastShot = null, FastestShot = null };
+        RankedShot Correct(RankedShot shot) => shot.At >= _started ? shot with { Nick = players.Of(shot.Side) } : shot;
+        return seated with
+        {
+            LastShot = s.LastShot is null ? null : Correct(s.LastShot),
+            FastestShot = s.FastestShot is null ? null : Correct(s.FastestShot),
+            Evening = s.Evening with { Fastest = [.. s.Evening.Fastest.Select(Correct)] }, // those of earlier matches keep theirs
         };
     });
 

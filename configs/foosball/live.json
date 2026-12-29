@@ -18,11 +18,21 @@
   "record": true,
   "recordQueueLength": 120,
 
+  // A video of each goal, clips/goal-01.mp4 and so on in the match's folder: 120 fps, for slow motion. From before the
+  // ball crosses the goal line to after it, or to the end of the match. Works without "record", but needs ffmpeg too.
+  // The frames wait in memory, 15-30 MB a second. libopenh264 leaves the GPU to the analysis; browsers play its files.
+  "clips": true,
+  "clipSecondsBefore": 4,
+  "clipSecondsAfter": 1,
+  "clipEncoder": "libopenh264",
+  "clipBitrateKbps": 8000,
+
   // The table in the camera's picture, from foosball calibrate. Again after the camera or the table moves.
   "calibration": "data/foosball/camera.calib.json",
 
-  // The page for the TV, opened in a browser on this computer. "http://0.0.0.0:5000" lets other devices in, but
-  // then anyone in the same network can start and end matches: the buttons have no password.
+  // The page for the TV and, at /players, the one to choose the players, opened in a browser on this computer.
+  // "http://0.0.0.0:5000" lets other devices in, but then anyone in the same network can start and end matches: the
+  // pages have no password.
   "url": "http://localhost:5000",
 
   // The evening's fastest shots, from this hour to the same hour of the next day.

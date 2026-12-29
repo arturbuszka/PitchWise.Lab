@@ -12,6 +12,8 @@ public sealed record MatchPlayers(string? Left, string? Right)
 
     public static MatchPlayers None { get; } = new(null, null);
 
+    public string? Of(TableSide side) => side == TableSide.Left ? Left : Right;
+
     public void Save(string folder) =>
         File.WriteAllText(Path.Combine(folder, AnalysisFolder.PlayersFile), JsonSerializer.Serialize(this, JsonOptions));
 

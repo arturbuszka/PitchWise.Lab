@@ -32,6 +32,32 @@ public sealed class EveningRankingTests : IDisposable
     }
 
     [Fact]
+    public void RanksWhoWonTheMost()
+    {
+        SaveMatch(1, "Ala", "Olek", new Score(10, 3));
+        SaveMatch(2, "Olek", "Ala", new Score(2, 5)); // ended early, still a win
+        SaveMatch(3, "Olek", "Ola", new Score(10, 9));
+        SaveMatch(4, "ola", "Jan", new Score(1, 0)); // the same Ola
+        SaveMatch(5, "Ala", "Jan", new Score(4, 4)); // a draw
+        SaveMatch(6, "Ewa", null, new Score(1, 0));
+        SaveMatch(7, null, "Ala", new Score(1, 0)); // nobody known won
+
+        var ranking = Load();
+
+        Assert.Equal(7, ranking.Matches);
+        // Two wins of Ala, then one each: Ewa needed one match, Ola two, Olek (3) has no room.
+        Assert.Equal([new("Ala", 2, 4), new("Ewa", 1, 1), new("Ola", 1, 2)], ranking.Winners);
+    }
+
+    [Fact]
+    public void AShotHasTheNickOfItsSide()
+    {
+        SaveMatch(1, "Ala", null, new Score(1, 0), 10, 20);
+
+        Assert.Equal([(20, null), (10, "Ala")], Load().Fastest.Select(s => (s.Kmh, s.Nick)));
+    }
+
+    [Fact]
     public void AMatchWithoutShotsCounts()
     {
         Save(new DateTime(2026, 12, 29, 20, 0, 0));
@@ -58,13 +84,21 @@ public sealed class EveningRankingTests : IDisposable
     private EveningRanking Load(int size = 5) => EveningRanking.Load(_dir, Now, 6, size, NullLogger.Instance);
 
     /// <summary>A match with a shot every second.</summary>
-    private void Save(DateTime started, params double[] kmh)
+    private void Save(DateTime started, params double[] kmh) => Save(started, null!, new Score(0, 0), kmh);
+
+    private void SaveMatch(int minute, string? left, string? right, Score score, params double[] kmh)
+    {
+        PlayerSummary Named(string? nick) => new(0, 0, 0, null, 0, 0, 0, nick);
+        Save(new DateTime(2026, 12, 29, 20, minute, 0), new Players(Named(left), Named(right)), score, kmh);
+    }
+
+    private void Save(DateTime started, Players players, Score score, double[] kmh)
     {
         var folder = Directory.CreateDirectory(Path.Combine(_dir, EveningRanking.FolderName(started))).FullName;
         var shots = kmh.Select((k, i) => new ShotEntry(i, i + 0.1, k, i % 2 == 0 ? TableSide.Left : TableSide.Right,
             RodRole.Attack, 0, ShotOutcome.OnTarget)).ToList();
         // Only the shots matter here; the other sections may be missing.
         new FoosballResult(FoosballResult.CurrentSchemaVersion, 120, 1, 60, null!, shots, new(0, 0, null), new(0, 0, null), [],
-            new Score(0, 0), null!, null!).Save(Path.Combine(folder, AnalysisFolder.ResultFile));
+            score, null!, players).Save(Path.Combine(folder, AnalysisFolder.ResultFile));
     }
 }

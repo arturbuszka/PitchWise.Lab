@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PitchWise.Foosball.Vision.Frames;
 
 namespace PitchWise.Foosball.Host;
 
@@ -11,8 +12,12 @@ namespace PitchWise.Foosball.Host;
 /// <param name="MatchesDirectory">Each match gets its own folder in here.</param>
 /// <param name="Record">Record every camera frame of the match; needs ffmpeg.</param>
 /// <param name="RecordQueueLength">Frames waiting to be written at most; beyond that new ones are lost from the recording.</param>
+/// <param name="Clips">Save a video of each goal; needs ffmpeg.</param>
+/// <param name="ClipSecondsBefore">A clip begins this long before the ball crosses the goal line.</param>
+/// <param name="ClipSecondsAfter">It ends this long after, or with the match.</param>
+/// <param name="ClipEncoder">Name of ffmpeg's encoder for them.</param>
 /// <param name="Calibration">The table's calibration in the camera's picture, from <c>foosball calibrate</c>.</param>
-/// <param name="Url">Where the TV page is served. Anyone who can open it can start and end matches.</param>
+/// <param name="Url">Where the pages are served. Anyone who can open them can start and end matches and change the players.</param>
 /// <param name="EveningStartHour">The evening's ranking runs from this hour to the same hour of the next day.</param>
 /// <param name="RankingSize">Shots in the evening's ranking.</param>
 public sealed record LiveOptions(
@@ -23,6 +28,11 @@ public sealed record LiveOptions(
     [property: JsonRequired] string MatchesDirectory,
     [property: JsonRequired] bool Record,
     [property: JsonRequired] int RecordQueueLength,
+    [property: JsonRequired] bool Clips,
+    [property: JsonRequired] double ClipSecondsBefore,
+    [property: JsonRequired] double ClipSecondsAfter,
+    [property: JsonRequired] string ClipEncoder,
+    [property: JsonRequired] int ClipBitrateKbps,
     [property: JsonRequired] string Calibration,
     [property: JsonRequired] string Url,
     [property: JsonRequired] int EveningStartHour,
@@ -35,6 +45,9 @@ public sealed record LiveOptions(
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
+    [JsonIgnore]
+    public ClipOptions Clip => new(TimeSpan.FromSeconds(ClipSecondsBefore), TimeSpan.FromSeconds(ClipSecondsAfter), ClipEncoder, ClipBitrateKbps);
+
     public static LiveOptions Load(string path)
     {
         var options = JsonSerializer.Deserialize<LiveOptions>(File.ReadAllText(path), JsonOptions)
@@ -43,6 +56,12 @@ public sealed record LiveOptions(
             throw new InvalidDataException($"{path}: stride, queueLength and recordQueueLength must be at least 1");
         if (options.GoalsToWin < 0 || options.MaxMinutes <= 0)
             throw new InvalidDataException($"{path}: goalsToWin must not be negative and maxMinutes must be positive");
+        // The clip's frames wait in memory, about 30 MB a second.
+        if (options.ClipSecondsBefore is not (>= 0 and <= 30) || options.ClipSecondsAfter is not (>= 0 and <= 30)
+            || options.ClipSecondsBefore + options.ClipSecondsAfter <= 0)
+            throw new InvalidDataException($"{path}: clipSecondsBefore and clipSecondsAfter must be 0 to 30 and not both 0");
+        if (string.IsNullOrWhiteSpace(options.ClipEncoder) || options.ClipBitrateKbps < 1)
+            throw new InvalidDataException($"{path}: clipEncoder must not be empty and clipBitrateKbps must be at least 1");
         if (string.IsNullOrWhiteSpace(options.MatchesDirectory) || string.IsNullOrWhiteSpace(options.Calibration))
             throw new InvalidDataException($"{path}: matchesDirectory and calibration must not be empty");
         if (!options.Url.StartsWith("http://", StringComparison.Ordinal))

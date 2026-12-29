@@ -185,12 +185,54 @@ public sealed class LiveMatchTests : IDisposable
         Assert.Equal("Ala", FoosballResult.Load(Path.Combine(_folder, AnalysisFolder.ResultFile)).Players.Left.Nick);
     }
 
+    [RequiresFfmpegFact]
+    public void EveryGoalHasItsClip()
+    {
+        Play(new TableCamera(_detector, jpeg: true), goalsToWin: 2, clips: true);
+
+        var folder = Path.Combine(_folder, AnalysisFolder.ClipsFolder);
+        var clips = GoalClip.LoadAll(folder);
+        var goals = FoosballResult.Load(Path.Combine(_folder, AnalysisFolder.ResultFile)).Goals;
+        Assert.Equal(2, goals.Count);
+        Assert.Equal(goals.Select((g, i) => (i + 1, g.Seconds, g.Side, $"goal-0{i + 1}.mp4")), clips.Select(c => (c.Goal, c.Seconds, c.Side, c.File)));
+        // The first one from the start of the match, the second one until its end, soon after the goal.
+        Assert.Equal(0, clips[0].FromSeconds);
+        Assert.Equal(goals[0].Seconds + 1, clips[0].ToSeconds, 0.01);
+        Assert.Equal(goals[1].Seconds - 2, clips[1].FromSeconds, 0.01);
+        Assert.InRange(clips[1].ToSeconds - goals[1].Seconds, 0.29, 1.001);
+        foreach (var clip in clips)
+        {
+            using var video = new VideoFileFrameSource(Path.Combine(folder, clip.File));
+            Assert.Equal(120, video.Fps, 3);
+            Assert.InRange(video.FrameCount!.Value, (clip.ToSeconds - clip.FromSeconds) * 120, (clip.ToSeconds - clip.FromSeconds) * 120 + 2);
+        }
+    }
+
+    [RequiresFfmpegFact]
+    public void AGoalBeforeTheCameraFailedKeepsItsClip()
+    {
+        Assert.Throws<IOException>(() => Play(new TableCamera(_detector, count: 300, failure: new IOException("unplugged"), jpeg: true), clips: true));
+
+        Assert.Equal("goal-01.mp4", Assert.Single(GoalClip.LoadAll(Path.Combine(_folder, AnalysisFolder.ClipsFolder))).File);
+    }
+
+    [RequiresFfmpegFact]
+    public void AMatchWhoseClipsFailIsSaved()
+    {
+        var report = Play(new TableCamera(_detector), goalsToWin: 2, clips: true); // no JPEGs to make them of
+
+        Assert.Equal((MatchEnd.GoalsReached, new Score(2, 0)), (report.End, report.Result.Score));
+        Assert.True(File.Exists(Path.Combine(_folder, AnalysisFolder.ResultFile)));
+        Assert.False(Directory.Exists(Path.Combine(_folder, AnalysisFolder.ClipsFolder)));
+    }
+
     private MatchReport Play(TableCamera camera, int goalsToWin = 10, double maxMinutes = 15, string? video = null,
         bool record = false, CancellationToken stop = default, Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null,
-        Func<MatchPlayers>? players = null)
+        Func<MatchPlayers>? players = null, bool clips = false)
     {
         // Room for the few frames the camera may be ahead, so none is dropped however the threads run.
-        var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, record, RecordQueueLength: 1000, _configs.Calibration,
+        var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, record, RecordQueueLength: 1000,
+            clips, ClipSecondsBefore: 2, ClipSecondsAfter: 1, ClipEncoder: "mpeg4", ClipBitrateKbps: 1000, _configs.Calibration,
             Url: "http://localhost:5000", EveningStartHour: 6, RankingSize: 5);
         return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, 1.5, _detector, _folder, video, stop, onUpdate, players);
     }

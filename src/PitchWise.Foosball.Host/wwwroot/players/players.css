@@ -1,0 +1,56 @@
+/* For a phone held upright first; on a wider screen the same column stands in the middle. */
+:root {
+  --yellow: #ffd21f;
+  --red: #ff5a4d;
+  --quiet: #a9b4bf;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: #0d1216; color: #fff; font: 18px/1.3 system-ui, "Noto Sans", "Liberation Sans", sans-serif; }
+fieldset {
+  display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 100vh; min-height: 100dvh;
+  max-width: 560px; margin: 0 auto; padding: 14px 14px 0; border: 0;
+}
+#status { font-size: 24px; font-weight: 600; text-align: center; }
+#correcting { padding: 8px 12px; border-radius: 10px; background: #4a3b00; text-align: center; }
+
+/* 48 px: easy to hit with a finger. No double-tap zoom, or two quick taps would be one zoom. */
+button {
+  min-height: 48px; padding: 8px 14px; font: inherit; color: #fff; background: #2a3641;
+  border: 0; border-radius: 10px; cursor: pointer; touch-action: manipulation;
+}
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+#sides, #both { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.side { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 112px; border: 4px solid transparent; }
+.side .color { font-size: 16px; }
+.side .nick { font-size: 24px; font-weight: 700; overflow-wrap: anywhere; }
+.side.left { background: var(--yellow); color: #1b1600; }
+.side.right { background: var(--red); color: #210300; }
+.side.empty { background: #161e25; }
+.side.left.empty { color: var(--yellow); border-color: var(--yellow); border-style: dashed; }
+.side.right.empty { color: var(--red); border-color: var(--red); border-style: dashed; }
+.side.active { border: 4px solid #fff; }
+
+#picker { display: flex; flex-direction: column; gap: 12px; }
+h1 { font-size: 20px; }
+#picker.left h1 { color: var(--yellow); }
+#picker.right h1 { color: var(--red); }
+form { display: flex; gap: 10px; }
+input {
+  flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; font: inherit; color: #fff;
+  background: #161e25; border: 2px solid #44525f; border-radius: 10px;
+}
+input::placeholder { color: var(--quiet); }
+#error { color: #ffb3ab; }
+#error:empty { display: none; }
+#nicks { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; }
+#nicks button { overflow-wrap: anywhere; }
+#nicks .left { box-shadow: inset 0 0 0 3px var(--yellow); }
+#nicks .right { box-shadow: inset 0 0 0 3px var(--red); }
+
+/* Always at hand, however long the list is. */
+footer { position: sticky; bottom: 0; margin-top: auto; padding: 10px 0 max(14px, env(safe-area-inset-bottom)); background: #0d1216; }
+#match { width: 100%; min-height: 60px; font-size: 22px; font-weight: 700; background: #1f6f43; }
+#match.sure { background: #a32018; font-size: 18px; }

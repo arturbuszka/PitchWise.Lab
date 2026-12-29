@@ -11,8 +11,8 @@
 <main>
   <p id="status">Łączenie…</p>
   <div id="score">
-    <div class="side left"><span class="name">Żółty</span><span class="goals" id="left"></span></div>
-    <div class="side right"><span class="name">Czerwony</span><span class="goals" id="right"></span></div>
+    <div class="side left"><span class="name" id="leftName">Żółty</span><span class="goals" id="left"></span></div>
+    <div class="side right"><span class="name" id="rightName">Czerwony</span><span class="goals" id="right"></span></div>
   </div>
   <div id="shots">
     <div><span class="label">Ostatni strzał</span><span class="kmh" id="last"></span></div>
@@ -22,10 +22,15 @@
 <aside>
   <h1>Najszybsze strzały wieczoru</h1>
   <ol id="ranking"></ol>
+  <section id="winners" hidden>
+    <h1>Wygrane mecze</h1>
+    <ol id="wins"></ol>
+  </section>
   <p id="matches"></p>
   <button id="button" type="button" tabindex="-1" hidden></button>
 </aside>
 <script src="lib/signalr.min.js"></script>
+<script src="connection.js"></script>
 <script src="board.js"></script>
 </body>
 </html>

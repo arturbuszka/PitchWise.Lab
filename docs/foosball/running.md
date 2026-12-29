@@ -95,7 +95,7 @@ The analysis goes to a folder next to the video, `game.foosball/`:
 ## A live match
 
 `PitchWise.Foosball.Host` runs all evening: it plays matches from the camera, one after another, and serves the
-scoreboard for the TV. It needs an NVIDIA GPU to keep up, and ffmpeg to record the matches.
+scoreboard for the TV and a page to choose the players. It needs an NVIDIA GPU to keep up, and ffmpeg to record the matches.
 
 1. Calibrate the camera's picture. Do it again whenever the camera or the table has moved, even by a centimetre:
 
@@ -113,29 +113,62 @@ scoreboard for the TV. It needs an NVIDIA GPU to keep up, and ffmpeg to record t
    dotnet run --project src/PitchWise.Foosball.Host -c Release
    ```
 
-3. Open the scoreboard on the TV, connected to this computer over HDMI: `firefox --kiosk http://localhost:5000`
-   (Alt+F4 closes it).
+3. Open the scoreboard on the TV, connected to this computer over HDMI as a second screen (extended, not mirrored).
+   A profile of its own keeps it apart from the Firefox you use on the laptop (Alt+F4 closes it):
 
-4. Start a match with the button on the page, or with Space or Enter. The same button ends it early, on a second press
-   within 4 seconds.
+   ```bash
+   mkdir -p ~/.cache/pitchwise/tv-firefox
+   firefox --new-instance --profile ~/.cache/pitchwise/tv-firefox --kiosk --kiosk-monitor 1 http://localhost:5000
+   ```
 
-The page shows the score, the last shot, the fastest shot of the match and the evening's fastest shots. Between matches
-the last score stays, until someone starts the next one. The page needs no internet and may be closed, refreshed or
-opened late at any time: it gets the whole current state when it connects, and the match does not depend on it.
+   The number is the monitor; try 0 if it opens on the laptop's screen.
+
+4. Open `http://localhost:5000/players` in an ordinary window on the laptop and choose who plays yellow and who red.
+
+5. Start a match with the button on either page. On the TV page Space and Enter do the same, once that window has been
+   clicked: the keyboard goes to the window used last. The players' page has no such keys, so typing a nick never starts
+   a match. The button also ends a match early, on a second press within 4 seconds.
+
+The TV page shows the score, the last shot, the fastest shot of the match, the evening's fastest shots and who won the most
+matches. Between matches the last score stays, until someone starts the next one or changes the players. Both pages need
+no internet and may be closed, refreshed or opened late at any time: they get the whole current state when they connect,
+and the match does not depend on them.
+
+### Players
+
+A match may be played without choosing anyone, or with only one player; a side without a nick is shown as its color and
+saved without a name. The players stay for the next match, so for a rematch just start it, but the next guests have to
+change them. After a restart of the program nobody is chosen. A change during a match corrects that match, all of it, so
+a nick can be added after the start.
+
+A nick has up to 16 characters: letters (Latin, Greek, Cyrillic), digits, spaces and `- _ .`; Ala and ala are one person.
+The last 200 are remembered in `nicks.json` in the matches folder. To remove one, stop the program and delete its line.
+
+Who played is saved in the match's folder in `players.json`, and with the statistics in `result.json`. To correct a match
+later, edit its `players.json` and run `foosball stats` on the folder. The one with more goals wins, also when time or the
+button ended the match; a draw is nobody's win.
+
+### Saved matches
 
 A match ends at `goalsToWin` goals, after `maxMinutes`, with the button, or on Ctrl+C, which also ends the program; the
 match is saved in every case. These settings are in `configs/foosball/live.json`. Each match gets a folder in `data/matches/`
 with the files of an analysis and `match.avi`, every frame of the camera at 120 fps, about 1 GB a minute. Times in
 `world_state.jsonl` and `result.json` are positions in that recording. `"record": false` turns it off; then, or when
 recording fails during the match, a match from the camera has no `session.json`.
+Each goal also gets a video in the match's folder, `clips/goal-01.mp4` and so on, from 4 s before the ball crosses the line
+to 1 s after it, or to the end of the match. They are 120 fps, for slow motion, about 10 MB each, and any browser plays them.
+`clips/clips.json` lists them with the time and side of the goal; `foosball stats` leaves both alone. A clip is ready
+within seconds of the goal. After the goal that ends a match the page says who won only when its clip is saved, about 2 s
+later. `"clips": false` turns them off; the length and quality are the `clip...` settings in `live.json`.
+
 If the camera fails, the page says that the match broke off, the log says why, and the next match can be started once the
 camera is back. The folder keeps `world_state.jsonl`; `foosball stats` makes the result from it.
 
 The evening's ranking is read from the matches saved in `data/matches/` since `eveningStartHour`, so it survives a
-restart. It has no names yet (step 6.4). To take a match out of it, move its folder elsewhere.
+restart. To take a match out of it, move its folder elsewhere.
 
 `url` in `live.json` lets only this computer open the page. `http://0.0.0.0:5000` lets in the whole network, but the
-buttons have no password, so anyone there could start and end matches.
+buttons have no password, so anyone there could start and end matches and change the players.
 
 `--video <recording>` plays an MJPEG recording in place of the camera, at its own speed, to try things out without
 playing. Its calibration is `<recording>.calib.json`, or the one given with `--calib`. The first match starts by itself,

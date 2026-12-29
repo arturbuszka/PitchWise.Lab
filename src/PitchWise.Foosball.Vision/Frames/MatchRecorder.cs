@@ -73,7 +73,7 @@ public sealed class MatchRecorder : IDisposable
         (name.Contains('/') ? [name] : (Environment.GetEnvironmentVariable("PATH") ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Select(dir => Path.Combine(dir, name)))
         .FirstOrDefault(File.Exists)
-        ?? throw new FileNotFoundException($"{name} is not installed, and recording a match needs it", name);
+        ?? throw new FileNotFoundException($"{name} is not installed, and recording a match or its goals needs it", name);
 
     /// <summary>Queues a copy of the frame's JPEG and returns at once. The frame stays the caller's. Frames in order, from one thread.</summary>
     public void Add(VideoFrame frame)
