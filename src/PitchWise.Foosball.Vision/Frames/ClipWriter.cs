@@ -55,6 +55,12 @@ public sealed class ClipWriter : IDisposable
         _thread.Start();
     }
 
+    /// <summary>
+    /// Gets each report at once, when its file is complete, while the match may still be running. Called on the encoding
+    /// thread, so it must not throw. Set it before the first <see cref="Request"/>.
+    /// </summary>
+    public Action<ClipReport>? OnReady { get; set; }
+
     /// <summary>Every camera frame, in order, from one thread. Copies the JPEG and returns at once.</summary>
     public void Add(VideoFrame frame)
     {
@@ -118,7 +124,9 @@ public sealed class ClipWriter : IDisposable
                 {
                     error = e.Message;
                 }
-                _reports.Add(new ClipReport(path, at, from, to, error));
+                var report = new ClipReport(path, at, from, to, error);
+                _reports.Add(report);
+                OnReady?.Invoke(report);
             }
     }
 

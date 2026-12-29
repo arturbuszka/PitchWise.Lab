@@ -377,6 +377,18 @@ Do tego czasu dane zbieramy na stole testowym.
   - [x] 6.5c Host: `clips/goal-01.mp4` i lista `clips/clips.json` w folderze meczu, od 4 s przed linią do 1 s po niej
     (klucze `clip…` w `live.json`). Klip gola, który kończy mecz, kończy się razem z meczem.
   - [x] 6.5d Cały mecz z nagrania: trzy gole, trzy klipy, bez zgubionych klatek (`live.md`). Z kamerą do sprawdzenia.
+- [ ] **6.6 Powtórka gola na TV**
+  - Cel: po golu goście widzą krótką powtórkę w zwolnionym tempie.
+  - Zakres: klip z 6.5 odtworzony raz na prawie całym ekranie, z wynikiem na pasku u góry, od 1 s przed linią do 0,5 s po
+    niej w tempie 0,25×. Nowszy klip zastępuje starszy. Nowy mecz, spacja i Enter chowają powtórkę. Brak klipu lub błąd
+    odtwarzania zostawia tablicę. „Wygrywa…” od razu po ostatnim golu, przed kodowaniem klipu.
+  - Gotowe, gdy: po golu TV sam odtwarza jego klip i wraca do tablicy, a mecz i analiza tego nie odczuwają.
+  - [x] 6.6a Sygnał „klip gotowy” w trakcie meczu (`ClipWriter.OnReady`, `onClip` w `LiveMatch.Play`), gdy plik da się już
+    odtworzyć. Błąd odbiorcy nie psuje klipów ani meczu.
+  - [ ] 6.6b `GoalReplay` w stanie tablicy, klucze `replay…` w `live.json` i adres `/clips/{mecz}/{gol}`, który podaje tylko klipy.
+  - [ ] 6.6c Powtórka na stronie TV.
+  - [ ] 6.6d Wynik od razu po ostatnim golu (faza `Saving`).
+  - [ ] 6.6e Całe nagranie: opóźnienie z powtórką i bez niej.
 
 ### Etap 7 — Integracja z PitchWise.Platform
 

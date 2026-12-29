@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using OpenCvSharp;
 using PitchWise.Foosball.Vision.Frames;
 
@@ -80,6 +81,24 @@ public sealed class ClipWriterTests : IDisposable
 
         Assert.Equal(["ffmpeg ended with code 3: disk full", null], writer.Finish().Select(r => r.Error));
         Assert.Equal([Clip("b")], Directory.GetFiles(_dir, "*.mp4*"));
+    }
+
+    [RequiresFfmpegFact]
+    public void AClipIsToldOfWhileTheMatchGoesOn()
+    {
+        using var writer = Open();
+        using var told = new BlockingCollection<(ClipReport Report, bool Exists)>();
+        writer.OnReady = report => told.Add((report, File.Exists(report.Path)));
+        for (var i = 0; i < 90; i++)
+        {
+            Add(writer, i);
+            if (i == 42) writer.Request(Clip("a"), At(40));
+        }
+
+        Assert.True(told.TryTake(out var first, TimeSpan.FromSeconds(20))); // no Finish yet
+        Assert.Equal((new ClipReport(Clip("a"), At(40), At(10), At(55), null), true), first);
+        Assert.Equal([first.Report], writer.Finish());
+        Assert.Empty(told); // once
     }
 
     [RequiresFfmpegFact]

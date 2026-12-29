@@ -30,9 +30,12 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
     /// end of the match). Called on the analysis thread, so it must be quick and must not throw.</param>
     /// <param name="players">Who is playing. Asked again at the end, so a nick chosen during the match still counts; must be quick
     /// and must not throw.</param>
+    /// <param name="onClip">Gets the clip of a goal as soon as it can be played, seconds after the goal and always before this returns
+    /// or throws. Called on a thread of its own.</param>
     /// <exception cref="IOException">The camera failed. <c>world_state.jsonl</c> stays, up to that moment.</exception>
     public MatchReport Play(IFrameSource camera, double gapPeriods, IFoosballDetector detector, string folder, string? video, CancellationToken stop,
-        Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null, Func<MatchPlayers>? players = null)
+        Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null, Func<MatchPlayers>? players = null,
+        Action<GoalClip>? onClip = null)
     {
         using var source = new LiveFrameSource(camera, options.Stride, options.QueueLength, gapPeriods);
         var table = TableModel.Load(configs.Table);
@@ -43,7 +46,7 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
         var recording = Path.Combine(folder, AnalysisFolder.RecordingFile);
         using var recorder = options.Record ? new MatchRecorder(recording, source.Fps, options.RecordQueueLength) : null;
         // Disposed once the match is saved, and also when the camera fails: goals scored by then keep their clips.
-        using var clips = options.Clips ? new GoalClips(new ClipWriter(source.Fps, options.Clip), folder, logger) : null;
+        using var clips = options.Clips ? new GoalClips(new ClipWriter(source.Fps, options.Clip), folder, logger, onClip) : null;
         source.OnFrame = frame =>
         {
             recorder?.Add(frame);
