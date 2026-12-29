@@ -387,7 +387,8 @@ Do tego czasu dane zbieramy na stole testowym.
     odtworzyć. Błąd odbiorcy nie psuje klipów ani meczu.
   - [x] 6.6b `GoalReplay` w stanie tablicy, klucze `replay…` w `live.json` i adres `/clips/{mecz}/{gol}`. Adres to tylko czas
     meczu i numer gola, a ścieżkę składa z nich Host (`ClipFiles`), więc nagrania i nicki są niedostępne.
-  - [ ] 6.6c Powtórka na stronie TV.
+  - [x] 6.6c Powtórka na stronie TV (`replay.js`). Obraz pojawia się dopiero, gdy wideo gra, a limit czasu go chowa. Strona
+    odtwarza tylko klip, który pojawił się po jej połączeniu, więc po odświeżeniu widać tablicę.
   - [ ] 6.6d Wynik od razu po ostatnim golu (faza `Saving`).
   - [ ] 6.6e Całe nagranie: opóźnienie z powtórką i bez niej.
 

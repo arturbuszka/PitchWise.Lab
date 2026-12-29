@@ -49,5 +49,17 @@ button.sure { background: #a32018; }
 
 .scored { animation: scored 1.2s ease-out; }
 @keyframes scored { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
+/* Hidden but laid out: the names are fitted to their places before it is shown. */
+#replay { position: fixed; inset: 0; display: grid; grid-template-rows: 10vh 90vh; background: #000; visibility: hidden; }
+#replay.on { visibility: visible; }
+#replay header {
+  display: grid; grid-template-columns: 1fr 22vw auto 22vw 1fr; align-items: center; gap: 2vw; padding: 0 2vw;
+  background: #161e25; font-size: 6vh; font-weight: 600; white-space: nowrap;
+}
+#replayLabel { font-size: 4vh; color: var(--quiet); }
+#replay .who { overflow: hidden; }
+#replayLeftName { text-align: right; }
+#replay .goals { font-size: 8vh; line-height: 10vh; }
+#replayVideo { width: 100%; height: 100%; object-fit: contain; }
 /* What is shown may be out of date. */
 body.offline #score, body.offline #shots { opacity: .35; }

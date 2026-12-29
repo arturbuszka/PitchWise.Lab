@@ -29,8 +29,18 @@
   <p id="matches"></p>
   <button id="button" type="button" tabindex="-1" hidden></button>
 </aside>
+<div id="replay">
+  <header>
+    <span id="replayLabel">Powtórka</span>
+    <span class="who left" id="replayLeftName"></span>
+    <span class="goals"><span class="left" id="replayLeft"></span> : <span class="right" id="replayRight"></span></span>
+    <span class="who right" id="replayRightName"></span>
+  </header>
+  <video id="replayVideo" muted playsinline preload="auto"></video>
+</div>
 <script src="lib/signalr.min.js"></script>
 <script src="connection.js"></script>
+<script src="replay.js"></script>
 <script src="board.js"></script>
 </body>
 </html>

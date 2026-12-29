@@ -1,6 +1,6 @@
 "use strict";
 
-// The TV page. The connection and the button are in connection.js.
+// The TV page. The connection and the button are in connection.js, the replay of a goal in replay.js.
 // Nicks are typed by guests: always put them in with textContent, never as HTML.
 
 /** One line of text that keeps its size from the style sheet unless it is too long for its place. */
@@ -75,6 +75,10 @@ function show(next, before) {
   fitInto(byId("rightName"), next.players.right ?? "Czerwony");
   goalsInto(byId("left"), next.score?.left, before?.score?.left);
   goalsInto(byId("right"), next.score?.right, before?.score?.right);
+  fitInto(byId("replayLeftName"), next.players.left ?? "Żółty");
+  fitInto(byId("replayRightName"), next.players.right ?? "Czerwony");
+  byId("replayLeft").textContent = next.score?.left ?? "";
+  byId("replayRight").textContent = next.score?.right ?? "";
   kmhInto(byId("last"), next.lastShot);
   kmhInto(byId("fastest"), next.fastestShot);
   byId("ranking").replaceChildren(...next.evening.fastest.map(shotRow));
@@ -82,20 +86,25 @@ function show(next, before) {
   byId("wins").replaceChildren(...next.evening.winners.map(winnerRow));
   byId("matches").textContent = "Rozegrane mecze: " + next.evening.matches;
   button.update(next);
+  replay.update(next, before);
 }
 
 function offline() {
   fitInto(byId("status"), "Brak połączenia, łączę ponownie…");
   button.update(null);
+  replay.stop();
 }
 
+const replay = new GoalReplayer(byId("replay"), byId("replayVideo"));
 const connection = connectBoard(show, offline);
 const button = new MatchButton(byId("button"), "Nowy mecz (spacja)", method => connection.invoke(method).catch(() => {}));
 
-addEventListener("resize", () => { for (const id of ["status", "leftName", "rightName"]) fitInto(byId(id)); });
+addEventListener("resize", () => { for (const id of ["status", "leftName", "rightName", "replayLeftName", "replayRightName"]) fitInto(byId(id)); });
 
 document.addEventListener("keydown", e => {
   if (e.key !== " " && e.key !== "Enter") return;
   e.preventDefault();
-  if (!e.repeat) button.press();
+  if (e.repeat) return;
+  replay.stop(); // it would cover the question whether to end the match
+  button.press();
 });
