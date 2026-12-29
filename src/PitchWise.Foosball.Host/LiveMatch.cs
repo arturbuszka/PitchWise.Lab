@@ -26,8 +26,11 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
     /// <param name="folder">Laid out as by <c>foosball analyze</c>, without <c>render.mp4</c>, with <c>match.avi</c> when recording.</param>
     /// <param name="video">The recording played instead of the camera, for <c>session.json</c> when the match itself has none; null for the camera.</param>
     /// <param name="stop">Ends the match early; it is still saved.</param>
+    /// <param name="onUpdate">Gets new shots and goals with the score and the capture time of the frame that decided them (null at the
+    /// end of the match). Called on the analysis thread, so it must be quick and must not throw.</param>
     /// <exception cref="IOException">The camera failed. <c>world_state.jsonl</c> stays, up to that moment.</exception>
-    public MatchReport Play(IFrameSource camera, double gapPeriods, IFoosballDetector detector, string folder, string? video, CancellationToken stop)
+    public MatchReport Play(IFrameSource camera, double gapPeriods, IFoosballDetector detector, string folder, string? video, CancellationToken stop,
+        Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null)
     {
         using var source = new LiveFrameSource(camera, options.Stride, options.QueueLength, gapPeriods);
         var table = TableModel.Load(configs.Table);
@@ -45,7 +48,9 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
         var summary = FoosballAnalysis.Run(source, null, Path.Combine(folder, AnalysisFolder.WorldStateFile), configs, detector,
             options.Stride, readAhead: 1, onObservation: (observation, capturedAt) =>
             {
-                Log(match.Add(observation), match.Score);
+                var update = match.Add(observation);
+                Log(update, match.Score);
+                if (update != MatchUpdate.Empty) onUpdate?.Invoke(update, match.Score, capturedAt);
                 if (capturedAt is { } at) delays.Add((VideoFrame.MonotonicNow - at).TotalMilliseconds);
 
                 if (!warned && recorder?.Error is { } error)
@@ -61,7 +66,9 @@ public sealed class LiveMatch(LiveOptions options, AnalysisConfigs configs, ILog
                     end = MatchEnd.TimeUp;
                 if (end is not null) source.Stop();
             });
-        Log(match.Finish(), match.Score);
+        var last = match.Finish();
+        Log(last, match.Score);
+        if (last != MatchUpdate.Empty) onUpdate?.Invoke(last, match.Score, null);
 
         var result = match.Result(source.Fps, options.Stride);
         var recorded = recorder?.Finish();

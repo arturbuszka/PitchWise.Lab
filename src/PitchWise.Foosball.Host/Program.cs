@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using PitchWise.Foosball;
 using PitchWise.Foosball.Host;
 using PitchWise.Foosball.Vision.Analysis;
@@ -40,9 +42,22 @@ if (live.Record)
     }
 }
 
-var builder = WebApplication.CreateBuilder();
+// The page lies beside the program, while configs and matches are relative to the working directory.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
+builder.WebHost.UseUrls(live.Url);
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning); // not a line for every request among the goals
+builder.Services.AddSignalR().AddJsonProtocol(json =>
+    json.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 builder.Services.AddSingleton(new MatchSetup(live, AnalysisConfigs.FromDirectory(Configs, calibration),
     Path.Combine(Configs, "detector.json"), Path.Combine(Configs, "camera.json"), video));
+builder.Services.AddSingleton(new MatchBoard(live.RankingSize));
+builder.Services.AddSingleton<MatchControl>();
+builder.Services.AddHostedService<BoardSender>();
 builder.Services.AddHostedService<MatchService>();
-builder.Build().Run();
+
+var app = builder.Build();
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.MapHub<BoardHub>(BoardHub.Path);
+app.Run();
 return Environment.ExitCode;

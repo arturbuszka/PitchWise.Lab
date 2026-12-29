@@ -94,8 +94,8 @@ The analysis goes to a folder next to the video, `game.foosball/`:
 
 ## A live match
 
-`PitchWise.Foosball.Host` plays one match from the camera, then ends. It needs an NVIDIA GPU to keep up, and ffmpeg
-to record the match.
+`PitchWise.Foosball.Host` runs all evening: it plays matches from the camera, one after another, and serves the
+scoreboard for the TV. It needs an NVIDIA GPU to keep up, and ffmpeg to record the matches.
 
 1. Calibrate the camera's picture. Do it again whenever the camera or the table has moved, even by a centimetre:
 
@@ -106,23 +106,41 @@ to record the match.
        foosball calibrate data/foosball/camera.png data/foosball/camera.calib.json x1,y1 x2,y2 x3,y3 x4,y4
    ```
 
-2. Start the match, with the CUDA libraries on the path:
+2. Start the program, with the CUDA libraries on the path:
 
    ```bash
    export LD_LIBRARY_PATH="$(ls -d ~/cuda12-libs/lib/python3*/site-packages/nvidia/*/lib | paste -sd:)"
    dotnet run --project src/PitchWise.Foosball.Host -c Release
    ```
 
-It logs shots, goals and the score, and ends at `goalsToWin` goals, after `maxMinutes`, or on Ctrl+C; the match is
-saved in every case. These settings are in `configs/foosball/live.json`. Each match gets a folder in `data/matches/`
+3. Open the scoreboard on the TV, connected to this computer over HDMI: `firefox --kiosk http://localhost:5000`
+   (Alt+F4 closes it).
+
+4. Start a match with the button on the page, or with Space or Enter. The same button ends it early, on a second press
+   within 4 seconds.
+
+The page shows the score, the last shot, the fastest shot of the match and the evening's fastest shots. Between matches
+the last score stays, until someone starts the next one. The page needs no internet and may be closed, refreshed or
+opened late at any time: it gets the whole current state when it connects, and the match does not depend on it.
+
+A match ends at `goalsToWin` goals, after `maxMinutes`, with the button, or on Ctrl+C, which also ends the program; the
+match is saved in every case. These settings are in `configs/foosball/live.json`. Each match gets a folder in `data/matches/`
 with the files of an analysis and `match.avi`, every frame of the camera at 120 fps, about 1 GB a minute. Times in
 `world_state.jsonl` and `result.json` are positions in that recording. `"record": false` turns it off; then, or when
 recording fails during the match, a match from the camera has no `session.json`.
-If the camera fails, the program ends with code 1 and the folder keeps `world_state.jsonl`; `foosball stats` makes
-the result from it.
+If the camera fails, the page says that the match broke off, the log says why, and the next match can be started once the
+camera is back. The folder keeps `world_state.jsonl`; `foosball stats` makes the result from it.
+
+The evening's ranking is read from the matches saved in `data/matches/` since `eveningStartHour`, so it survives a
+restart. It has no names yet (step 6.4). To take a match out of it, move its folder elsewhere.
+
+`url` in `live.json` lets only this computer open the page. `http://0.0.0.0:5000` lets in the whole network, but the
+buttons have no password, so anyone there could start and end matches.
 
 `--video <recording>` plays an MJPEG recording in place of the camera, at its own speed, to try things out without
-playing. Its calibration is `<recording>.calib.json`, or the one given with `--calib`.
+playing. Its calibration is `<recording>.calib.json`, or the one given with `--calib`. The first match starts by itself,
+and the button plays the recording again. These matches go to `data/matches-video/`, so they stay out of the ranking of
+the real ones; with `record` on, the 2-minute test recording takes about 2 GB each time.
 
 ## Options
 

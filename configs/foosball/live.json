@@ -1,7 +1,7 @@
-// A live match with PitchWise.Foosball.Host (step 6.2d). One start of the program is one match.
+// Live matches with PitchWise.Foosball.Host (steps 6.2d and 6.3). It runs all evening, one match after another.
 {
-  // Every 2nd frame of the 120 fps camera, 60 fps: what a GTX 1660 Ti keeps up with (docs/foosball/live.md).
-  "stride": 2,
+  // Every frame of the 120 fps camera: an RTX 5060 keeps up. A GTX 1660 Ti needs 2, 60 fps (docs/foosball/live.md).
+  "stride": 1,
   // Frames waiting for the analysis; more only adds delay when it is behind.
   "queueLength": 1,
 
@@ -9,7 +9,8 @@
   "goalsToWin": 10,
   "maxMinutes": 15,
 
-  // One folder per match, laid out as by foosball analyze. data/ is not in git.
+  // One folder per match, laid out as by foosball analyze. data/ is not in git. Matches played with --video go to
+  // <matchesDirectory>-video, out of the evening's ranking.
   "matchesDirectory": "data/matches",
 
   // Keep the camera's picture of the whole match, all 120 fps, as match.avi in its folder: about 1 GB a minute.
@@ -18,5 +19,13 @@
   "recordQueueLength": 120,
 
   // The table in the camera's picture, from foosball calibrate. Again after the camera or the table moves.
-  "calibration": "data/foosball/camera.calib.json"
+  "calibration": "data/foosball/camera.calib.json",
+
+  // The page for the TV, opened in a browser on this computer. "http://0.0.0.0:5000" lets other devices in, but
+  // then anyone in the same network can start and end matches: the buttons have no password.
+  "url": "http://localhost:5000",
+
+  // The evening's fastest shots, from this hour to the same hour of the next day.
+  "eveningStartHour": 6,
+  "rankingSize": 5
 }

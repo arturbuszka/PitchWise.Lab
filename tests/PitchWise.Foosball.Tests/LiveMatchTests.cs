@@ -127,12 +127,37 @@ public sealed class LiveMatchTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_folder, AnalysisFolder.ResultFile)));
     }
 
+    [Fact]
+    public void TellsEachGoalWhileTheMatchRunsWithTheTimeOfItsFrame()
+    {
+        var told = new List<(Score Score, int Frames, bool HasTime)>();
+
+        var report = Play(new TableCamera(_detector), goalsToWin: 2, onUpdate: (update, score, capturedAt) =>
+        {
+            if (update.Goals.Count > 0) told.Add((score, _detector.Detected, capturedAt is not null));
+        });
+
+        Assert.Equal([new Score(1, 0), new Score(2, 0)], told.Select(t => t.Score));
+        Assert.All(told, t => Assert.True(t.HasTime));
+        Assert.InRange(told[0].Frames, 30, report.Summary.Processed - 100); // the first one long before the end
+    }
+
+    [Fact]
+    public void AMatchEndedBeforeItsFirstFrameIsSaved()
+    {
+        var report = Play(new TableCamera(_detector), stop: new CancellationToken(canceled: true));
+
+        Assert.Equal((MatchEnd.Stopped, new Score(0, 0)), (report.End, report.Result.Score));
+        Assert.Empty(FoosballResult.Load(Path.Combine(_folder, AnalysisFolder.ResultFile)).Shots);
+    }
+
     private MatchReport Play(TableCamera camera, int goalsToWin = 10, double maxMinutes = 15, string? video = null,
-        bool record = false, CancellationToken stop = default)
+        bool record = false, CancellationToken stop = default, Action<MatchUpdate, Score, TimeSpan?>? onUpdate = null)
     {
         // Room for the few frames the camera may be ahead, so none is dropped however the threads run.
-        var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, record, RecordQueueLength: 1000, _configs.Calibration);
-        return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, 1.5, _detector, _folder, video, stop);
+        var options = new LiveOptions(Stride, QueueLength: 100, goalsToWin, maxMinutes, _dir, record, RecordQueueLength: 1000, _configs.Calibration,
+            Url: "http://localhost:5000", EveningStartHour: 6, RankingSize: 5);
+        return new LiveMatch(options, _configs, NullLogger.Instance).Play(camera, 1.5, _detector, _folder, video, stop, onUpdate);
     }
 
     /// <summary>120 fps by its timestamps, but as fast as the detector takes the frames.</summary>

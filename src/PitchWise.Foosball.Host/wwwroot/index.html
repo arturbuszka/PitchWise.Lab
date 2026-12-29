@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piłkarzyki</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="board.css">
+</head>
+<body data-phase="starting">
+<main>
+  <p id="status">Łączenie…</p>
+  <div id="score">
+    <div class="side left"><span class="name">Żółty</span><span class="goals" id="left"></span></div>
+    <div class="side right"><span class="name">Czerwony</span><span class="goals" id="right"></span></div>
+  </div>
+  <div id="shots">
+    <div><span class="label">Ostatni strzał</span><span class="kmh" id="last"></span></div>
+    <div><span class="label">Najszybszy w meczu</span><span class="kmh" id="fastest"></span></div>
+  </div>
+</main>
+<aside>
+  <h1>Najszybsze strzały wieczoru</h1>
+  <ol id="ranking"></ol>
+  <p id="matches"></p>
+  <button id="button" type="button" tabindex="-1" hidden></button>
+</aside>
+<script src="lib/signalr.min.js"></script>
+<script src="board.js"></script>
+</body>
+</html>

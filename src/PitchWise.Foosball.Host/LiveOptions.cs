@@ -12,6 +12,9 @@ namespace PitchWise.Foosball.Host;
 /// <param name="Record">Record every camera frame of the match; needs ffmpeg.</param>
 /// <param name="RecordQueueLength">Frames waiting to be written at most; beyond that new ones are lost from the recording.</param>
 /// <param name="Calibration">The table's calibration in the camera's picture, from <c>foosball calibrate</c>.</param>
+/// <param name="Url">Where the TV page is served. Anyone who can open it can start and end matches.</param>
+/// <param name="EveningStartHour">The evening's ranking runs from this hour to the same hour of the next day.</param>
+/// <param name="RankingSize">Shots in the evening's ranking.</param>
 public sealed record LiveOptions(
     [property: JsonRequired] int Stride,
     [property: JsonRequired] int QueueLength,
@@ -20,7 +23,10 @@ public sealed record LiveOptions(
     [property: JsonRequired] string MatchesDirectory,
     [property: JsonRequired] bool Record,
     [property: JsonRequired] int RecordQueueLength,
-    [property: JsonRequired] string Calibration)
+    [property: JsonRequired] string Calibration,
+    [property: JsonRequired] string Url,
+    [property: JsonRequired] int EveningStartHour,
+    [property: JsonRequired] int RankingSize)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -39,6 +45,10 @@ public sealed record LiveOptions(
             throw new InvalidDataException($"{path}: goalsToWin must not be negative and maxMinutes must be positive");
         if (string.IsNullOrWhiteSpace(options.MatchesDirectory) || string.IsNullOrWhiteSpace(options.Calibration))
             throw new InvalidDataException($"{path}: matchesDirectory and calibration must not be empty");
+        if (!options.Url.StartsWith("http://", StringComparison.Ordinal))
+            throw new InvalidDataException($"{path}: url must start with http://");
+        if (options.EveningStartHour is < 0 or > 23 || options.RankingSize < 1)
+            throw new InvalidDataException($"{path}: eveningStartHour must be 0 to 23 and rankingSize at least 1");
         return options;
     }
 }

@@ -1,0 +1,70 @@
+using PitchWise.Foosball.Host;
+
+namespace PitchWise.Foosball.Tests;
+
+public sealed class MatchBoardTests
+{
+    private static readonly DateTime Started = new(2026, 12, 29, 20, 0, 0);
+    private readonly MatchBoard _board = new(rankingSize: 2);
+
+    [Fact]
+    public void AMatchStartsFromZeroAndItsScoreStaysAfterwards()
+    {
+        _board.Playing(Started, EveningRanking.Empty);
+        Assert.Equal((BoardPhase.Playing, new Score(0, 0)), (_board.Current.Phase, _board.Current.Score));
+
+        _board.Add(Shots(5), new Score(1, 0), frameAt: 123);
+        Assert.Equal((new Score(1, 0), 123.0), (_board.Current.Score, _board.Current.FrameAt));
+
+        _board.Waiting(new EveningRanking(1, []));
+        Assert.Equal((BoardPhase.Waiting, new Score(1, 0), 1), (_board.Current.Phase, _board.Current.Score, _board.Current.Evening.Matches));
+        Assert.Null(_board.Current.FrameAt); // not the frame's doing
+
+        _board.Playing(Started, EveningRanking.Empty);
+        Assert.Equal((new Score(0, 0), null, null), (_board.Current.Score, _board.Current.LastShot, _board.Current.FastestShot));
+    }
+
+    [Fact]
+    public void ShotsEnterTheRankingAtOnce()
+    {
+        _board.Playing(Started, new EveningRanking(3, [new(TableSide.Right, 20, Started.AddHours(-1)), new(TableSide.Left, 4, Started.AddHours(-1))]));
+
+        _board.Add(Shots(12), new Score(0, 0), null);
+        _board.Add(Shots(7), new Score(0, 0), null);
+        _board.Add(new MatchUpdate([], []), new Score(0, 1), null); // a goal long after its shot
+
+        var state = _board.Current;
+        Assert.Equal((7.0, 12.0), (state.LastShot!.Kmh, state.FastestShot!.Kmh));
+        Assert.Equal([20, 12], state.Evening.Fastest.Select(s => s.Kmh));
+        Assert.Equal(Started.AddSeconds(30), state.Evening.Fastest[1].At);
+    }
+
+    [Fact]
+    public void AFailedMatchTakesItsShotsWithIt()
+    {
+        _board.Playing(Started, EveningRanking.Empty);
+        _board.Add(Shots(12), new Score(1, 0), null);
+
+        _board.Failed("unplugged", EveningRanking.Empty);
+        Assert.Equal((BoardPhase.Failed, "unplugged"), (_board.Current.Phase, _board.Current.Error));
+        Assert.Empty(_board.Current.Evening.Fastest);
+
+        _board.Starting();
+        Assert.Null(_board.Current.Error);
+    }
+
+    [Fact]
+    public void ASlowReaderGetsOnlyTheNewestStateAndHoldsNothingUp()
+    {
+        _board.Playing(Started, EveningRanking.Empty);
+        for (var i = 1; i <= 1000; i++) _board.Add(Shots(i), new Score(i, 0), null); // nobody reads
+
+        Assert.True(_board.Changes.TryRead(out var state));
+        Assert.Equal(_board.Current, state);
+        Assert.Equal(new Score(1000, 0), state.Score);
+        Assert.False(_board.Changes.TryRead(out _));
+    }
+
+    private static MatchUpdate Shots(params double[] kmh) =>
+        new([.. kmh.Select(k => new ShotEntry(30, 30.1, k, TableSide.Left, RodRole.Attack, 0, ShotOutcome.Wide))], []);
+}

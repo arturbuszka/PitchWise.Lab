@@ -337,10 +337,19 @@ Do tego czasu dane zbieramy na stole testowym.
       pliku. Offline z `match.avi` przy stride 2 bierze częściowo inne klatki, więc różnią się słabe strzały, a gole
       zostają. Kamera 5 min bez gry: 0:0, 60 fps, opóźnienie p50 34 ms. Klatki gubione przez kamerę (26 i 1098 w dwóch
       próbach) idą w parze z ogonem dekodowania w wątku kamery (p99 8,0 i 12,1 ms przy limicie 8,3) (`live.md`).
-- [ ] **6.3 Tablica wyników na TV**
+- [x] **6.3 Tablica wyników na TV**
   - Cel: wrażenia dla gości.
   - Zakres: SignalR + prosta strona: wynik, ostatni strzał (km/h), ranking wieczoru.
   - Gotowe, gdy: wynik na ekranie zmienia się < 1 s po golu.
+  - [x] 6.3a Host działa cały wieczór: mecz po meczu, start i koniec przyciskiem na stronie (`MatchControl`), awaria
+    kamery kończy tylko mecz. `MatchBoard` trzyma aktualny stan tablicy, a mecz nigdy nie czeka na stronę.
+  - [x] 6.3b `EveningRanking`: najszybsze strzały wieczoru i liczba meczów z zapisanych `result.json`, od
+    `eveningStartHour`. Bez nicków, ranking graczy po 6.4. Mecze z `--video` idą do `data/matches-video`.
+  - [x] 6.3c `BoardHub` (SignalR) i strona w `wwwroot` bez frameworka, klient SignalR w repo. Każda wiadomość to cały
+    stan, wysyłany też zaraz po połączeniu. TV to przeglądarka na tym samym komputerze przez HDMI (`url` w `live.json`).
+  - [x] 6.3d Pomiar na nagraniu: nowy wynik w przeglądarce 11–17 ms po złapaniu klatki, na której gol został uznany,
+    czyli ok. 0,32 s po przekroczeniu linii (`holdSeconds` 0,3 s) (`live.md`). Na prawdziwym TV i z kamerą nad stołem
+    do sprawdzenia.
 - [ ] **6.4 Logowanie graczy na tablecie**
   - Cel: statystyki przypisane do osób.
   - Zakres: wybór/QR gracza przed meczem, strony stołu.

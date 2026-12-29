@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The TV page, served from beside the program whatever folder it is started in. -->
+    <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\PitchWise.Foosball.Vision\PitchWise.Foosball.Vision.csproj" />
   </ItemGroup>
 

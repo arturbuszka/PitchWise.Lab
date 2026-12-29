@@ -208,6 +208,27 @@ Otwarte: wątek kamery dekoduje każdą klatkę, także pomijane przez stride, a
 klatki. Kandydaci: dekodować tylko klatki brane do analizy (nagranie i tak bierze surowy JPEG) albo więcej buforów
 V4L2.
 
+## Tablica na TV (krok 6.3)
+
+Pomiar z 2026-12-29: RTX 5060, stride 1, nagrywanie włączone, całe nagranie z kamery przez `--video`, strona w Firefoksie
+bez okna (headless) na tym samym laptopie. `BoardState.FrameAt` to czas złapania klatki, która zmieniła stan. Strona
+porównuje go z zegarem, gdy nowy wynik jest w dokumencie i po dwóch `requestAnimationFrame`.
+
+| Gol | Złapanie klatki → nowy wynik na stronie | Od przekroczenia linii |
+|---|---|---|
+| 2,26 s | 17 ms | ok. 0,32 s |
+| 11,58 s | 15 ms | ok. 0,32 s |
+| 17,96 s | 12 ms | ok. 0,32 s |
+| 2,26 s, drugi mecz w tym samym programie | 11 ms | ok. 0,32 s |
+
+- **Prawie cały czas to `holdSeconds` (0,3 s):** gol jest uznawany dopiero, gdy piłka przez tyle nie wróci na stół. Druga
+  kolumna to pomiar, trzecia to pomiar plus `holdSeconds` i zaokrąglenie do klatki.
+- Pomiar nie obejmuje odświeżania ekranu (do ok. 2 klatek, 33 ms przy 60 Hz) ani opóźnienia telewizora.
+- **Strona nie spowalnia analizy.** 14 236 klatek, 0 zgubionych, opóźnienie p50 / p99 / maks. 9 / 11 / 29 ms, jak bez strony.
+  Wynik ten sam: 0:3, 11 strzałów. W trakcie meczu przeglądarka była odświeżona, zabita i otwarta od nowa, za każdym
+  razem od razu z aktualnym stanem. W osobnej próbie była zamrożona na 20 s: 0 zgubionych, po odmrożeniu od razu 0:3.
+- Po restarcie Hosta otwarta strona łączy się sama.
+
 ## Do powtórzenia z kamerą
 
 - fps i opóźnienie na prawdziwej kamerze nad oświetlonym stołem (6.2f);
