@@ -40,12 +40,12 @@ flowchart LR
     ESP[ESP32: IR, podajnik] <--> HW[Hardware]
     HW --> ENG
     ENG --> EV[Zdarzenia i statystyki]
-    EV --> DB[(Baza)]
+    EV --> DB[(Foldery meczów)]
     EV --> LIVE[SignalR: TV, strona graczy]
     EV -- gol --> BUF
     BUF --> CLIP[Klip powtórki]
-    DB --> PLAT[PitchWise.Platform]
-    CLIP --> PLAT
+    DB -- rankingi --> LIVE
+    CLIP --> LIVE
 ```
 
 Kontrakt między wizją a logiką gry to `FrameObservation` z `PitchWise.Engine`:
@@ -356,7 +356,7 @@ Do tego czasu dane zbieramy na stole testowym.
   - Zakres: wybór graczy i stron stołu na stronie `/players`, którą serwuje Host, osobnej od strony TV. Na razie na tym
     samym laptopie; układ jest na mały ekran i dotyk, więc na telefonie lub tablecie zadziała bez przebudowy.
   - Odłożone: QR, tablet i otwarcie na sieć. Przyciski i wybór graczy nie mają zabezpieczenia, więc przed otwarciem na
-    sieć trzeba je dodać. Konta graczy to 7.2.
+    sieć trzeba je dodać. Otwarcie na sieć to 7.3a, konta graczy nie są planowane.
   - Gotowe, gdy: statystyki meczu zapisane z nickami.
   - [x] 6.4a `players.json` w folderze meczu: kto grał po której stronie. Nick jest też w `result.json`
     (`players.left.nick`), a `foosball stats` bierze go z `players.json`, bo `result.json` liczy od nowa.
@@ -394,7 +394,31 @@ Do tego czasu dane zbieramy na stole testowym.
   - [x] 6.6e Całe nagranie: trzy gole, trzy powtórki, opóźnienie to samo z powtórką i bez niej, p50 / p99 9 / 11 ms
     (`live.md`). Prawdziwy TV i mecz z kamerą do sprawdzenia.
 
-### Etap 7 — Integracja z PitchWise.Platform
+### Etap 7 — Host w barze
 
-- [ ] **7.1** Wysyłanie wyników meczów i klipów do Platform.
-- [ ] **7.2** Gracze, turnieje i rankingi po stronie Platform.
+Wcześniej była tu integracja z PitchWise.Platform. Zrezygnowaliśmy z niej (2026-12-29): jeden stół w jednym barze jej nie
+potrzebuje, a Host sam ma mecze, graczy, rankingi, klipy i TV. Transmisja na YouTube jest poza planem; gdyby była potrzebna,
+wystarczy OBS ze stroną TV jako źródłem.
+
+- [ ] **7.1 Próba przy stole**
+  - Cel: sprawdzić na żywo to, co dotąd działało tylko na nagraniu.
+  - Zakres: prawdziwe mecze z kamerą nad oświetlonym stołem, TV przez HDMI i strona `/players` obok. Lista „do sprawdzenia” z
+    `live.md` (6.2–6.6), poprawki tylko tego, co przeszkadza w grze.
+  - Gotowe, gdy: kilka meczów z rzędu ma na TV wynik zgodny z tym, co padło na stole, opóźnienie i zgubione klatki są zapisane
+    w `live.md`, a powtórki nie przeszkadzają w grze.
+- [ ] **7.2 Historia graczy**
+  - Cel: goście mają do czego wracać.
+  - Zakres: ranking wszech czasów i statystyki gracza, liczone z zapisanych meczów. Bez bazy danych, dopóki czytanie folderów
+    wystarcza.
+  - Gotowe, gdy: po restarcie Hosta widać statystyki gracza ze wszystkich jego meczów, a nie tylko z tego wieczoru.
+- [ ] **7.3 Klip na telefon**
+  - Cel: gość zabiera swojego gola ze sobą.
+  - Zakres: kod QR na TV po meczu, który otwiera klipy tego meczu na telefonie w sieci baru.
+  - [ ] 7.3a Bezpieczne otwarcie Hosta na sieć: z telefonu gościa da się obejrzeć klipy, ale nie da się zacząć ani skończyć
+    meczu ani zmienić graczy.
+  - [ ] 7.3b Kod QR i strona z klipami.
+  - Gotowe, gdy: telefon w sieci baru otwiera klip z kodu, a próba użycia przycisków meczu z niego się nie udaje.
+- [ ] **7.4 Turniej** (tylko jeśli bar będzie go chciał)
+  - Cel: wieczór z drabinką.
+  - Zakres: lista graczy, kolejność meczów i drabinka na TV. Szczegóły do ustalenia przed startem.
+  - Gotowe, gdy: turniej 8 osób da się rozegrać do końca bez kartki.
